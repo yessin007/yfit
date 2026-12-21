@@ -42,7 +42,7 @@ DATABASES = {"default": dj_database_url.parse(
     conn_max_age=60, conn_health_checks=True,
 )}
 if not LOCAL:
-    DATABASES["default"]["OPTIONS"].setdefault("sslmode", "require")
+    DATABASES["default"].setdefault("OPTIONS", {}).setdefault("sslmode", "require")
     DATABASES["default"]["OPTIONS"].setdefault("connect_timeout", 15)
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Europe/Paris"
