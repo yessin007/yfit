@@ -18,7 +18,7 @@ export function offlineResult(data, action, machines){
   const isCardio=machines[machine]?.[1]==='Cardio';
   const id=action.requestId;
   if(action.action==='routine'){
-    if(date>data.today||!['warm','stretch','legs'].includes(action.kind)||!(action.seconds>=1&&action.seconds<=1800))return null;
+    if(date>data.today||!['warm','stretch','legs','hips','posterior','floor'].includes(action.kind)||!(action.seconds>=1&&action.seconds<=1800))return null;
     (d.routines??=[]).push({id,kind:action.kind,seconds:action.seconds});
     return result;
   }

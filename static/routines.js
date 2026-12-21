@@ -2,7 +2,9 @@ import {demonstration} from './exercise-view.js';
 import {t,language} from './i18n.js';
 import {icon} from './icons.js';
 
-export const names={warm:'Échauffement',stretch:'Stretching',legs:'Étirements express'};
+export const names={warm:'Échauffement',stretch:'Stretching',legs:'Étirements express',
+  hips:'Mobilité des hanches',posterior:'Chaîne postérieure',floor:'Étirements au sol',
+  upper:'Échauffement',lower:'Échauffement'};
 const warm=[
   [180,'Marche sur place','March in place','Emchi fi blastek',
     'Balance les bras au rythme de tes pas.','Swing your arms with each step.','7arrek ydik m3a kol 5atwa.'],
@@ -25,8 +27,9 @@ const hamstrings=['Ischios','Hamstrings','Teli el fakhth',
   'Allongé sur le dos, lève une jambe et soutiens la cuisse avec les mains.','Lie on your back, raise one leg and support the thigh with both hands.','Or9od 3la dhahrek, talla3 sa9 w esned fakhthek b ydik.'];
 const both=move=>['Gauche','Droite'].map(side=>[20,...move,side]);
 const quick=[...both(calves),...both(thighs)];
-const stretch=[...quick,[20,'Papillon','Butterfly','Papillon',
-  'Assis, dos droit, joins les plantes des pieds et relâche les genoux.','Sit tall, soles together, and let your knees relax outward.','O93od dhahrek droit, lassa9 sa9ik w sayyeb rkebek.'],...both(glutes),...both(hamstrings)];
+const butterfly=[20,'Papillon','Butterfly','Papillon',
+  'Assis, dos droit, joins les plantes des pieds et relâche les genoux.','Sit tall, soles together, and let your knees relax outward.','O93od dhahrek droit, lassa9 sa9ik w sayyeb rkebek.'];
+const stretch=[...quick,butterfly,...both(glutes),...both(hamstrings)];
 const guideSteps={
   'Marche sur place':['march','Jambes'],'Talons devant':['heels','Jambes'],
   'Montées de genoux':['knees','Quadriceps'],'Cercles d’épaules':['roll','Épaules'],
@@ -34,13 +37,33 @@ const guideSteps={
   'Quadriceps':['quadStretch','Quadriceps'],'Papillon':['butterfly','Adducteurs'],
   'Fessiers':['gluteStretch','Fessiers'],'Ischios':['hamStretch','Ischios']
 };
-const sessions={warm,stretch,legs:quick};
+const sessions={
+  warm,stretch,legs:quick,
+  upper:[warm[0],warm[3],warm[1],warm[3]],
+  lower:[warm[0],warm[1],warm[2],warm[4]],
+  hips:[butterfly,...both(glutes),...both(thighs)],
+  posterior:[...both(calves),...both(hamstrings),...both(glutes)],
+  floor:[butterfly,...both(hamstrings),...both(glutes)]
+};
 const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const local=(step,index)=>step[index+({fr:0,en:1,tn:2})[language()]];
 const title=step=>local(step,1)+(step[7]?' · '+t(step[7]):'');
 const advice=()=>'<small>'+t('Bouge sans forcer. Arrête en cas de douleur.')+'</small>';
-export function routinePicker(show,start,skip){
-  const kinds=skip?['warm']:['stretch','legs'];
+export function routineInfo(kind){
+  const steps=sessions[kind];
+  return {
+    duration:clock(steps.reduce((n,s)=>n+s[0],0)),
+    muscles:[...new Set(steps.map(step=>guideSteps[step[1]][1]))].map(t),
+    steps:steps.map(step=>({name:title(step),time:clock(step[0]),muscle:t(guideSteps[step[1]][1])}))
+  };
+}
+export function routineDemo(kind,i){
+  const step=sessions[kind][i], [guide,group]=guideSteps[step[1]];
+  return demonstration([step[1],group],'',guide,step[7]==='Gauche'?1:step[7]?-1:0)+
+    '<p>'+local(step,4)+'</p>';
+}
+export function routinePicker(show,start,skip,warmKind='warm'){
+  const kinds=skip?[warmKind]:['stretch','legs','hips','posterior','floor'];
   show(t(skip?names.warm:names.stretch),`<p>${t(skip?'Avant de commencer':'Après un effort, muscles chauds')}</p>`+
     kinds.map(kind=>`<button class="routine-choice" data-routine="${kind}">
       <span><strong>${t(names[kind])}</strong><small>${sessions[kind].length} ${t('étapes')} · ${clock(sessions[kind].reduce((n,s)=>n+s[0],0))}</small></span>${icon('play',20)}</button>`).join('')+
@@ -56,12 +79,10 @@ export function runRoutine(kind,show,save,skip){
   const left=()=>end?Math.max(0,end-Date.now()):remaining;
   function paint(){
     const step=steps[index],ms=left();
-    const [guide,group]=guideSteps[step[1]];
     show(t(names[kind]),`<div class="routine">
       <div class="step-dots">${steps.map((s,i)=>`<i class="${i<=index?'filled':''}"></i>`).join('')}</div>
       <small>${index+1} / ${steps.length}</small><h2>${title(step)}</h2>
-      ${demonstration([step[1],group],'',guide,step[7]==='Gauche'?1:step[7]?-1:0)}
-      <p>${local(step,4)}</p>
+      ${routineDemo(kind,index)}
       <b id="routine-clock">${clock(Math.ceil(ms/1000))}</b>
       ${advice()}
       ${steps[index+1]?`<small class="up-next">${t('Suivant')} · ${title(steps[index+1])}</small>`:''}
@@ -73,13 +94,13 @@ export function runRoutine(kind,show,save,skip){
     if(pause)pause.onclick=()=>{
       remaining=left();end=end?0:Date.now()+remaining;paint();
     };
-    if(skip)modal.querySelector('#skip-warm').onclick=skip;
+    if(skip)modal.querySelector('#skip-warm').onclick=()=>{clearInterval(timer);skip()};
     modal.querySelector('#routine-next').onclick=async e=>{
       const total=done+step[0]*1000-left();
       if(index+1===steps.length){
         e.currentTarget.disabled=true;
         clearInterval(timer);
-        await save(kind,Math.round(total/1000));
+        await save(names[kind]===names.warm?'warm':kind,Math.round(total/1000));
         return;
       }
       done=total;index++;

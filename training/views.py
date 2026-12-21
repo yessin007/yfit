@@ -175,7 +175,7 @@ def update(data):
     if action in ("log", "duration", "clear_session", "routine") and when > timezone.localdate():
         raise Invalid("Choisis aujourd’hui ou une date passée pour enregistrer ta séance.")
     if action == "routine":
-        if data["kind"] not in ("warm", "stretch", "legs"):
+        if data["kind"] not in ("warm", "stretch", "legs", "hips", "posterior", "floor"):
             raise Invalid("Données invalides.")
         day.routines.create(kind=data["kind"], seconds=number(data, "seconds", 1, 1800, True))
         return
@@ -212,6 +212,11 @@ def update(data):
         if (not isinstance(ids, list) or not ids or not all(isinstance(m, str) for m in ids)
                 or not set(ids).issubset(catalogue())):
             raise Invalid("Sélectionne au moins une machine.")
+        if "plan" in data:
+            plan = data["plan"]
+            if not isinstance(plan, str) or plan not in PLANS or plan == "rest":
+                raise Invalid("Programme inconnu.")
+            day.plan = plan
         day.machines = list(dict.fromkeys(ids))
     elif action == "remove":
         entry_id = number(data, "id", 1, 2**53, True)

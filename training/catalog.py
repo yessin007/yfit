@@ -32,6 +32,8 @@ MACHINES = {
 PLANS = {
     "full": ("Corps entier", "Full", "#e88ebc", ["leg", "chest", "back", "total_abdominal"]),
     "push": ("Pecs & épaules", "Pecs", "#ffda24", ["chest", "shoulder", "pec", "arm_extension"]),
+    "chest": ("Pecs & triceps", "Pecs & triceps", "#ff8669", ["chest", "pec", "arm_extension"]),
+    "shoulders": ("Épaules & abdos", "Épaules", "#63ceef", ["shoulder", "delts_machine", "total_abdominal"]),
     "pull": ("Dos & biceps", "Dos", "#79baff", ["back", "low_row", "biceps"]),
     "legs": ("Jambes", "Jambes", "#bd9bff", ["leg", "curl", "leg_extension", "abductor"]),
     "core": ("Abdominaux", "Abdos", "#ffa06c", ["total_abdominal", "rotary_torso"]),

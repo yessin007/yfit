@@ -11,6 +11,20 @@ from .models import Day, Entry, Schedule
 
 @override_settings(LOCAL=True)
 class TrainingTests(TestCase):
+    def test_library_selection_preserves_logged_sets_and_week(self):
+        self.post("log", machine="leg", kg=40, reps=8, rest=60)
+        ids = ["chest", "pec", "arm_extension"]
+        result = self.post("custom", plan="chest", machines=ids)
+        day = result["days"][self.date]
+        self.assertEqual((day["plan"], day["machines"]), ("chest", ids))
+        self.assertEqual(day["entries"][0]["machine"], "leg")
+        self.assertFalse(Schedule.objects.exists())
+        self.post("custom", status=400, plan="unknown", machines=["curl"])
+        self.assertEqual(Day.objects.get().machines, ids)
+        for kind in ("legs", "stretch", "floor", "posterior", "hips"):
+            self.post("routine", kind=kind, seconds=80)
+        self.assertEqual(Day.objects.get().routines.count(), 5)
+
     def setUp(self):
         self.date = timezone.localdate().isoformat()
 

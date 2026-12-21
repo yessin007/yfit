@@ -500,3 +500,17 @@ dialog:has(exercise-loop.expanded){width:min(97vw,720px);padding:12px}
 @media(min-width:761px){.work .columns:has(exercise-loop.expanded) section+section{margin-top:20px}}
 .routine .demo-buttons{gap:4px}
 .routine .demo-buttons button{min-height:40px;height:40px}
+
+.hero .catalog-launch{color:#ffda24;font-size:14px;background:#141417cf;border-radius:12px;padding:0 12px;margin-top:8px}
+@media(max-width:700px){.hero .catalog-launch{width:100%}}
+.collection-icon{display:grid;place-items:center;background:color-mix(in srgb,var(--tint) 14%,transparent);width:44px;height:44px;border-radius:13px}
+.collection-icon svg{color:var(--tint)}
+.routine-choice strong,.workout-sheet strong{overflow-wrap:anywhere}
+.workout-sheet details{margin:16px 0;padding:0 12px;border-radius:14px;background:var(--bg)}
+.workout-sheet summary{padding:14px 0;cursor:pointer;font-weight:700;color:var(--accent)}
+.workout-sheet h3{margin:16px 0 6px;font-size:15px}
+.workout-sheet .exercise,.guide-step{border-top:1px solid var(--line);font-size:13px;gap:8px}
+.workout-sheet b,.guide-step svg,.workout-sheet .exercise svg{color:var(--accent)}
+.guide-step{display:flex;width:100%;text-align:left;padding:9px 0;font-size:14px}
+.workout-sheet .exercise small{font-size:12px}
+.workout-sheet .exercise strong{font-size:15px}

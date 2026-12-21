@@ -64,9 +64,13 @@ Le rendu utilise Three.js 0.160.1, distribué localement sous [licence MIT](stat
 
 Dans Machines, toucher « Tous les muscles » et sélectionner les zones de face ou de dos, ou utiliser la liste. Une machine correspond si son groupe principal fait partie de la sélection. Le nombre sur « Appliquer » tient aussi compte de la recherche, des favoris et de la gamme. « Jambes » désigne les machines classées dans cette catégorie générale. Pour inclure tous les groupes des jambes, sélectionner toute la rubrique « Bas du corps ».
 
-## Échauffement et stretching
+## Bibliothèque de séances
 
-Chaque nouvelle séance propose six minutes d’échauffement, avec une option pour passer directement à la première machine. Le stretching est disponible sous « Au programme » et à la fin de la séance. Les deux parcours ciblent le bas du corps et durent 1 min 20 ou 3 min, hors transitions. Après chaque décompte, appuyer sur « Suivant » quand on est prêt. Fermer la fenêtre annule la routine en cours. Terminer enregistre le temps effectué hors pauses, séparément des séries, dans le journal et le CSV.
+« Choisir un workout » ouvre [six familles](design/workouts.png) de cinq séances. Les 25 séances de musculation couvrent les pectoraux et triceps, le dos et les biceps, les jambes, les épaules et abdos, et le corps entier. Chaque [fiche](design/workout-pecs.png) présente les muscles principaux, les machines dans l’ordre et des repères de séries et de repos. Toucher une ligne pour voir le mouvement. Les valeurs de saisie reprennent la dernière série lorsqu’elle existe.
+
+Choisir une date puis « Planifier » pour remplacer le programme du jour en conservant les séries et la semaine type. Cette opération nécessite une connexion. « Démarrer la séance » applique aussi le programme. Les cinq routines de stretching ciblent le bas du corps et se lancent directement ou après une séance.
+
+L’échauffement guidé dure de 5 min 15 à 6 min selon le groupe. Il est possible de le passer. Après chaque décompte, appuyer sur « Suivant » quand on est prêt. Fermer la fenêtre annule la routine en cours. Terminer enregistre le temps effectué hors pauses, séparément des séries, dans le journal et le CSV.
 
 Les mouvements s’inspirent des fiches du NHS sur [l’échauffement](https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/) et [les étirements](https://www.nhs.uk/live-well/exercise/how-to-stretch-after-exercising/).
 

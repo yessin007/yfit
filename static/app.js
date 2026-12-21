@@ -1,7 +1,8 @@
 import {report,profileCard,shiftMonth,followUp} from './body.js';
 import {demonstration} from './exercise-view.js';
 import {musclePicker} from './anatomy.js';
-import {routinePicker,runRoutine,names} from './routines.js';
+import {collections,workouts,stretches,warmFor,matchWorkout} from './workouts.js';
+import {routinePicker,runRoutine,names,routineInfo,routineDemo} from './routines.js';
 import {badges,graph,seriesFor,exportLog,suggestedWeek} from './progress.js';
 import {t,language,dateLabel,settings} from './i18n.js';
 import {icon} from './icons.js';
@@ -228,7 +229,8 @@ function dashboard(){
   const added=Array.from(new Set(day().entries.map(e=>e.machine))).filter(m=>!ids.includes(m));
   const all=[...ids,...added],done=day().entries.length;
   const start=ids.find(m=>records(m).length<(cardio(m)?1:3))||ids[0];
-  const focus=day().machines?'Ma séance':name;
+  const chosen=matchWorkout(day());
+  const focus=chosen?.name||(day().machines?'Ma séance':name);
   const today=selected===data.today;
   let cta=btn('custom',icon('plus',18)+t('Choisir mes machines'),'primary');
   if(ids.length && !future)cta=btn(day().started?'resume':'open:'+start,icon('play',16)+(day().started?t('Reprendre'):done?t('Continuer la séance'):t('Démarrer la séance')),'primary');
@@ -240,16 +242,18 @@ function dashboard(){
   </div>
   <div class="dashboard">
     <section class="hero">
-      <div class="eyebrow"><i></i>${today?t('Séance du jour'):label(selected)}</div>
+      <div class="eyebrow"><i></i>${chosen?t(name):today?t('Séance du jour'):label(selected)}</div>
       <h2>${t(focus)}</h2>
       <div class="details">${icon('machines',18)}${plural(ids.length,'exercice')} <span>·</span> ${icon('clock',16)}${day().started?'<span data-clock></span>':day().elapsed?shortTime(day().elapsed):ids.length?t('Durée libre'):t('Récupération')}</div>
       ${cta}
+      ${btn('library',icon('machines',19)+t('Choisir un workout')+icon('next',16),'catalog-launch')}
       ${btn('plan',icon('edit',18),'edit',t('Modifier le programme'))}
     </section>
     ${month()}
     <section class="program">
       <div class="row"><h2>${t("Au programme")}</h2>${btn('custom',icon('edit',16)+t('Modifier'),'link')}</div>
-      ${!future&&!active()?btn('stretch',icon('clock',18)+t('Stretching')+' · 1:20 / 3:00','secondary stretch-launch'):''}
+      ${chosen?btn('preview:'+chosen.id,t('Voir la séance')+' · '+t(name),'link'):''}
+      ${!future&&!active()?btn('library:stretch',icon('clock',18)+t('Stretching')+' · 5 '+t('séances'),'secondary stretch-launch'):''}
       <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t("Aucun exercice prévu. Profite de ta journée de repos.")}</p>`}</div>
       <div class="row actions">${btn('plan',t('Groupes musculaires'),'link change')}${btn('coach',icon('calendar',16)+t('Ma semaine'),'link')}</div>
     </section>
@@ -258,6 +262,7 @@ function dashboard(){
 }
 function planEditor(){
   show(t('Programme'),`<p class="cap muted">${label(selected)}</p>
+    ${btn('library',icon('machines')+t('Bibliothèque de séances'),'secondary')}
     ${Object.entries(plans).map(([p,v])=>`<label class="choice">${dot(p)}${t(v[0])}<input type="radio" name="plan" value="${p}" ${p===group(selected)?'checked':''}></label>`).join('')}
     <label class="choice"><input type="checkbox" id="repeat"> ${t("Répéter tous les")} ${label(selected,{weekday:'long'})}${language()==='fr'?'s':''}</label>
     <p class="muted">${t("Le programme choisi remplace la liste prévue pour cette date. Tes séries sont conservées.")}</p>
@@ -460,7 +465,7 @@ function journal(){
     ${btn('new-log',icon('plus')+t('Ajouter au journal'),'primary new-log')}
     <div class="journal">${dates.map(k=>`<section class="panel" id="log-${k}">
     <div class="row"><h2 class="cap">${label(k,{day:'numeric',month:'long',year:'numeric'})}</h2>${btn('date:'+k,shortTime(totalTime(k))+icon('next',16),'link')}</div>
-    <small>${dot(group(k))} ${t(plans[group(k)][0])}</small>
+    <small>${dot(group(k))} ${t(plans[group(k)][0])}${matchWorkout(day(k))?' · '+t(matchWorkout(day(k)).name):''}</small>
     <div class="row log-tools">${btn('session:'+k,icon('edit',16)+t('Modifier la séance'),'link')}${btn('new-log:'+k,icon('plus',16)+t('Ajouter'),'link')}</div>
     ${routines(k).map(r=>`<div class="row routine-row">${icon('clock',17)}<strong class="grow">${t(names[r.kind])}</strong>${duration(r.seconds)}
       ${btn('delete-routine:'+k+':'+r.id,icon('trash',16),'square',t('Supprimer')+' '+t(names[r.kind]))}</div>`).join('')}
@@ -519,17 +524,86 @@ function tick(){
   }
 }
 function go(next,scroll=true){page=next;render(scroll)}
-function offerRoutine(machine){
-  const proceed=machine?()=>{modal.close();return openMachine(machine,true)}:null;
-  routinePicker(show,kind=>runRoutine(kind,show,async(kind,seconds)=>{
-    modal.close();
+const familyName=g=>g==='stretch'?'Stretching':t(plans[g][0]);
+const variants=g=>g==='stretch'?stretches.map(id=>({id,name:names[id],group:g})):workouts.filter(w=>w.group===g);
+const lookup=id=>workouts.find(w=>w.id===id)||variants('stretch').find(w=>w.id===id);
+const backTo=(route,text)=>btn(route,icon('prev',16)+text,'link');
+function library(group){
+  const card=(route,title,info,leading)=>btn(route,
+    leading+'<span class="grow"><strong>'+title+'</strong><small>'+info+'</small></span>'+icon('next',16),'routine-choice');
+  if(!group){
+    const groups=[...Object.keys(collections),'stretch'];
+    show(t('Bibliothèque de séances'),'<p class="muted cap">'+label(selected)+'</p>'+groups.map(g=>{
+      const list=variants(g);
+      return card('library:'+g,familyName(g),list.length+' '+t('séances'),
+        '<span class="collection-icon" style="--tint:'+(plans[g]?.[2]||'#62debb')+'">'+icon(g==='stretch'?'clock':'machines')+'</span>');
+    }).join(''));
+  }else{
+    show(familyName(group),backTo('library',t('Bibliothèque de séances'))+variants(group).map(({id,name,ids},i)=>{
+      const info=ids?plural(ids.length,'exercice')+' · '+ids.slice(0,2).map(model).join(' / '):
+        routineInfo(id).duration+' · '+routineInfo(id).muscles.join(', ');
+      return card('preview:'+id,t(name),info,ids?pic(ids[0]):'<em>0'+(i+1)+'</em>');
+    }).join(''));
+  }
+  modal.scrollTop=0;
+}
+function preview(id){
+  const {group:g,name,ids}=lookup(id),warm=warmFor(g);
+  const steps=kind=>routineInfo(kind).steps.map(({name,muscle,time},i)=>
+    btn('movement:'+id+':'+kind+'-'+i,`<span class="grow">${name}<small>${muscle}</small></span>${time}${icon('play',14)}`,'guide-step')).join('');
+  const muscles=ids?[...new Set(ids.map(m=>t(machines[m][1])))]:routineInfo(id).muscles;
+  const list=ids?ids.map(m=>btn('movement:'+id+':'+m,`${pic(m)}<span class="grow"><strong>${model(m)}</strong>
+    <small>${family(m)}</small><b>${t(machines[m][1])}</b></span><span>3 × 10</span>${icon('play',14)}`,'exercise')).join(''):steps(id);
+  const blocked=active()&&(!ids||selected<=data.today);
+  const actions=blocked?'<p>'+t('Termine la séance en cours avant de changer de programme.')+'</p>':
+    (selected<=data.today?btn('launch:'+id,icon('play',17)+t('Démarrer la séance'),'primary'):
+      ids?'':'<p>'+t('Choisis aujourd’hui pour démarrer.')+'</p>')+
+    (ids?btn('schedule:'+id,icon('calendar',17)+t('Planifier')+' · '+label(selected,{day:'numeric',month:'short'}),'secondary'):'');
+  show(t(name),backTo('library:'+g,familyName(g))+`<div class="workout-sheet">
+    <small>${t('Muscles ciblés')}</small><strong>${muscles.join(' · ')}</strong>
+    <details><summary>${t(names.warm)} · ${routineInfo(warm).duration}</summary>${steps(warm)}</details>
+    <h3>${ids?plural(ids.length,'exercice')+' · '+t('Repos')+' 90 s':t('Sans machine')+' · '+routineInfo(id).duration}</h3>
+    ${list}
+    ${ids&&!blocked?'<p class="muted">'+t('Le programme choisi remplace la liste prévue pour cette date. Tes séries sont conservées.')+'</p>':''}
+    ${actions}</div>`);
+  modal.scrollTop=0;
+}
+function previewMove(id,key){
+  const [kind,i]=key.split('-');
+  const title=i===undefined?model(key):routineInfo(kind).steps[i].name;
+  show(title,backTo('preview:'+id,t(lookup(id).name))+(i===undefined?demo(key):routineDemo(kind,Number(i))));
+  modal.scrollTop=0;
+}
+async function chooseWorkout(id,launch){
+  const {ids,group:plan}=lookup(id);
+  if(!ids){
+    const stretch=()=>guided(id);
+    routinePicker(show,kind=>guided(kind,stretch),stretch);
+    modal.scrollTop=0;
+    return;
+  }
+  if(matchWorkout(day())?.id!==id&&!await request('custom',{machines:ids,plan}))return;
+  modal.close();
+  go('calendar');
+  if(launch)await openMachine(ids[0]);
+  else notice(t('Programme mis à jour.'));
+}
+function guided(kind,proceed){
+  runRoutine(kind,show,async(savedKind,seconds)=>{
     if(seconds>0){
-      if(!await request('routine',{kind,seconds}))return;
+      if(!await request('routine',{kind:savedKind,seconds}))return;
       render();
     }
     if(proceed)await proceed();
-    else if(seconds>0)notice(t('Journal mis à jour.'));
-  },proceed),proceed);
+    else{
+      modal.close();
+      if(seconds>0)notice(t('Journal mis à jour.'));
+    }
+  },proceed);
+}
+function offerRoutine(machine){
+  const proceed=machine?()=>{modal.close();return openMachine(machine,true)}:null;
+  routinePicker(show,kind=>guided(kind,proceed),proceed,warmFor(group(selected)));
 }
 async function openMachine(m,ready=false){
   if(selected>data.today){
@@ -612,6 +686,10 @@ async function handle(action,a,b){
     const dt=asDate(selected);dt.setDate(1);dt.setMonth(dt.getMonth()+Number(a));
     selected=key(dt);render();return;
   }
+  if(action==='library'){library(a);return}
+  if(action==='preview'){preview(a);return}
+  if(action==='movement'){previewMove(a,b);return}
+  if(action==='launch'||action==='schedule'){await chooseWorkout(a,action==='launch');return}
   if(action==='plan'){planEditor();return}
   if(action==='custom'){modal.close();customEditor();return}
   if(action==='saveplan'||action==='savecustom'){
@@ -640,7 +718,7 @@ async function handle(action,a,b){
     musclePicker(show,filter,parts=>matches(parts).length,parts=>{filter=parts;render()});
     return;
   }
-  if(action==='stretch'){offerRoutine();return}
+
   if(action==='stars'){starsOnly=!starsOnly;render();return}
   if(action==='favorite'){
     if(await request('favorite',{machine:a,enabled:!data.favorites.includes(a)})){
