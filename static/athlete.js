@@ -232,8 +232,10 @@ export function animate(host,kind,group,side){
     if(canvas.width!==Math.floor(w*factor)||canvas.height!==Math.floor(h*factor)){
       renderer.setPixelRatio(factor);renderer.setSize(w,h,false);
     }
-    const size=Math.max(horizontal?.75:tall?1.105:.89,(horizontal?1.34:1.12)*h/w);
+    const wide=['lateral','fly','reverse','crossover'].includes(kind);
+    const size=Math.max(horizontal?.75:tall?1.105:.89,(horizontal?1.34:wide?1.24:1.12)*h/w);
     camera.top=size;camera.bottom=-size;camera.right=size*w/h;camera.left=-camera.right;
+    if(wide){camera.left+=.065;camera.right+=.065}
     camera.position.copy(target).add(new T.Vector3(Math.sin(angle)*4.5,1.13,Math.cos(angle)*4.5));
     camera.lookAt(target);camera.updateProjectionMatrix();
     draw(kind,group,time/cycle,side);renderer.render(scene,camera);

@@ -40,6 +40,8 @@ En ligne, « Ajouter au journal » permet de saisir une série ou un passage car
 
 ## Démonstrations 3D et historique
 
+[Aperçu animé des élévations latérales](design/deltoides-3d.gif) · [Exemple d’historique sur données de test](design/historique-exercice.png)
+
 Dans la fiche d’une machine ou pendant la séance, le mannequin joue un mouvement en boucle. Utiliser les boutons pour mettre en pause, changer de point de vue ou revenir à la photo. Si la réduction des animations est activée sur l’appareil, appuyer sur lecture. Si WebGL est indisponible, la photo reste accessible.
 
 Les 216 références partagent 44 mouvements types. Le rouge indique les zones ciblées à titre illustratif. Les postes polyvalents et les machines personnelles montrent un exemple selon leur nom et leur catégorie. La géométrie des appareils et les réglages de siège restent schématiques. Les étapes guidées d’échauffement et de stretching ont également leur propre démonstration.
