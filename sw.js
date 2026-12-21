@@ -1,5 +1,5 @@
 // The fallback is a public shell with no session, private HTML or API data.
-const CACHE = 'yfit-v3-2';
+const CACHE = 'yfit-v4-1';
 const shell=['/offline/',...['app.js','app.css','preferences.js','i18n.js','progress.js','offline.js',
   'icons.js','fonts/DMSans.ttf','fonts/Barlow.ttf','athlete.webp','mark.svg','yfit.webmanifest',
   'icon-180.png','icon-192.png','icon-512.png'].map(file=>'/static/'+file)];

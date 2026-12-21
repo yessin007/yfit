@@ -1,6 +1,17 @@
 import {icon} from './icons.js';
 
 const translations = {
+  "Date": ["Date", "Nhar"],
+  "Ajouter au journal": ["Add to journal", "Zid fel journal"],
+  "Modifier la saisie": ["Edit entry", "Baddel etasjil"],
+  "Modifier la séance": ["Edit workout", "Baddel el séance"],
+  "Modifier la durée": ["Update duration", "Baddel el wa9t"],
+  "Secondes": ["Seconds", "Thweni"],
+  "Journal mis à jour.": ["Journal updated.", "El journal tbaddel."],
+  "Supprimer la séance": ["Delete workout", "Fassa5 el séance"],
+  "Toutes les saisies et la durée seront effacées. Le programme reste inchangé.": ["All entries and the duration will be deleted. Your plan stays the same.", "El séries, el cardio w el wa9t bech yetfas5ou. El programme yo93od kif ma howa."],
+  "Termine la séance en cours.": ["Finish the current workout first.", "Kammel el séance elli bdit'ha."],
+  "Revenir au programme hebdomadaire": ["Restore weekly plan", "Arja3 lel programme mta3 el jem3a"],
   "Progrès": ["Progress", "Tatawwor"],
   "Mon poids": ["My weight", "Wazni"],
   "Dernier poids": ["Latest weight", "E5er wazen"],

@@ -366,3 +366,16 @@ button:disabled{opacity:.5}
   .work .large{height:clamp(128px,19dvh,200px)}
   .work .columns section+section{margin-top:4px}
 }
+
+.new-log{margin-bottom:16px}
+.log-tools{border-bottom:1px solid var(--line);margin-top:5px}
+.log-tools button{gap:6px}
+.log-form label{display:grid;min-width:0;gap:5px;font-size:14px;margin-top:12px}
+.log-form input,.log-form select{width:100%;min-height:46px}
+.log-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.journal .record{display:grid;grid-template-columns:auto 1fr 40px 40px;gap:0 5px;padding:6px 0}
+.journal .record small{grid-column:1/3;grid-row:2}
+.journal .record b{text-align:right}
+.journal .record button{grid-row:1/3;width:40px}
+.journal .record button:first-of-type{grid-column:3}
+.journal .record button:last-of-type{grid-column:4}

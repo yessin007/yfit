@@ -20,6 +20,48 @@ class TrainingTests(TestCase):
         self.assertEqual(response.status_code, status, response.content)
         return response.json()
 
+    def test_manual_log_corrections_and_date_boundaries(self):
+        past = (timezone.localdate() - timedelta(days=1)).isoformat()
+        future = (timezone.localdate() + timedelta(days=1)).isoformat()
+        details = dict(machine="leg", kg=32.5, reps=8, rest=60)
+        self.post("log", date=future, status=400, **details)
+        self.post("log", date=past, **details)
+        entry = Entry.objects.get()
+        self.post("log", id=entry.pk, status=400, **details)
+        self.post("log", date=past, id=entry.pk, machine="runner",
+                  seconds=600, speed=9, km=1.5, slope=2)
+        entry.refresh_from_db()
+        self.assertIsNone(entry.kg)
+        self.assertEqual(entry.seconds, 600)
+        self.assertFalse(entry.day.active)
+        self.post("log", date=past, id=entry.pk, **details)
+        entry.refresh_from_db()
+        self.assertIsNone(entry.seconds)
+        self.assertEqual(entry.reps, 8)
+        self.assertEqual(Entry.objects.count(), 1)
+
+    def test_clear_session_preserves_plan_and_guards_live_and_stale_logs(self):
+        self.post("plan", plan="legs", repeat=True)
+        self.post("custom", machines=["leg"])
+        self.post("duration", elapsed=2400)
+        self.post("log", machine="leg", kg=50, reps=12, rest=90)
+        self.post("clear_session", ids=[], elapsed=2400, status=400)
+        ids = [Entry.objects.get().pk]
+        self.post("clear_session", ids=ids, elapsed=2400)
+        day = Day.objects.get()
+        self.assertEqual((day.elapsed, day.plan, day.machines), (0, "legs", ["leg"]))
+        self.assertFalse(day.entries.exists())
+        self.post("start", machine="leg")
+        self.post("clear_session", ids=[], elapsed=0, status=400)
+        self.post("duration", elapsed=60, status=400)
+        self.post("set", machine="leg", kg=50, reps=12, rest=90)
+        self.post("reset_plan")
+        day.refresh_from_db()
+        self.assertEqual(day.plan, "")
+        self.assertIsNone(day.machines)
+        self.assertEqual(day.entries.count(), 1)
+        self.assertEqual(Schedule.objects.get().plan, "legs")
+
     def test_schedule_and_custom_selection(self):
         self.post("plan", plan="legs", repeat=True)
         self.post("custom", machines=["leg", "leg", "curl"])

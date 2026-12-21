@@ -32,6 +32,12 @@ L’onglet Progrès montre les 15 dernières dates par machine et le meilleur r�
 
 Dans « Poids & photos », on peut ajouter un poids, une photo ou les deux par date et comparer deux dates. Les photos sont redimensionnées et réencodées sur le serveur. Les originaux ne sont pas conservés. La base PostgreSQL contient les mesures et les photos. En mode local, toute personne qui utilise la session de l’ordinateur peut accéder à cette instance.
 
+## Corriger le journal
+
+En ligne, « Ajouter au journal » permet de saisir une série ou un passage cardio à une date passée ou aujourd’hui, sans démarrer le chrono. Le crayon corrige une saisie et la corbeille la supprime après confirmation.
+
+« Modifier la séance » permet de changer le programme ou les exercices prévus et de corriger la durée totale séparément. La suppression d’une séance terminée efface les saisies et la durée de cette date, en conservant le programme. Dans « Modifier le programme », revenir au programme hebdomadaire retire les choix personnalisés de cette date sans effacer le journal.
+
 ## Pendant la séance
 
 - Le crayon sur la carte du jour change le groupe musculaire, pour cette date ou chaque semaine à compter de cette date. Une modification ponctuelle a priorité sur le cycle hebdomadaire.

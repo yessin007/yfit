@@ -101,6 +101,29 @@ def get_machine(data):
     return m
 
 
+def log_entry(day, data):
+    machine = get_machine(data)
+    if "id" in data:
+        entry = day.entries.filter(pk=number(data, "id", 1, 2**53, True)).first()
+        if not entry:
+            raise Invalid("Séance modifiée sur un autre appareil.")
+    else:
+        entry = Entry(day=day)
+    if machine_part(machine) == "Cardio":
+        entry.kg = entry.reps = entry.rest = None
+        entry.seconds = number(data, "seconds", 1, 86400, True)
+        entry.speed = number(data, "speed", 0, 50)
+        entry.km = number(data, "km", 0, 500)
+        entry.slope = number(data, "slope", -10, 50)
+    else:
+        entry.seconds = entry.speed = entry.km = entry.slope = None
+        entry.kg = number(data, "kg", 0, 2000)
+        entry.reps = number(data, "reps", 1, 999, True)
+        entry.rest = number(data, "rest", 0, 900, True)
+    entry.machine = machine
+    entry.save()
+
+
 @transaction.atomic
 def update(data):
     if not isinstance(data, dict):
@@ -147,7 +170,25 @@ def update(data):
         now = min(now, datetime.fromtimestamp(ms / 1000, tz=utc_zone.utc))
     day, _ = Day.objects.select_for_update().get_or_create(date=when)
 
-    if action == "plan":
+    if action in ("log", "duration", "clear_session") and when > timezone.localdate():
+        raise Invalid("Choisis aujourd’hui ou une date passée pour enregistrer ta séance.")
+    if action == "log":
+        log_entry(day, data)
+        return
+    if action in ("duration", "clear_session"):
+        if day.active:
+            raise Invalid("Termine la séance en cours.")
+        if action == "clear_session":
+            if (data["ids"] != list(day.entries.values_list("id", flat=True))
+                    or data["elapsed"] != day.elapsed):
+                raise Invalid("Séance modifiée sur un autre appareil.")
+            day.entries.all().delete()
+            day.elapsed = 0
+        else:
+            day.elapsed = number(data, "elapsed", 0, 86400, True)
+    elif action == "reset_plan":
+        day.plan, day.machines = "", None
+    elif action == "plan":
         plan = data["plan"]
         if not isinstance(plan, str) or plan not in PLANS:
             raise Invalid("Programme inconnu.")

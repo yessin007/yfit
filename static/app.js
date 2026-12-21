@@ -246,7 +246,8 @@ function planEditor(){
     ${Object.entries(plans).map(([p,v])=>`<label class="choice">${dot(p)}${t(v[0])}<input type="radio" name="plan" value="${p}" ${p===group(selected)?'checked':''}></label>`).join('')}
     <label class="choice"><input type="checkbox" id="repeat"> ${t("Répéter tous les")} ${label(selected,{weekday:'long'})}${language()==='fr'?'s':''}</label>
     <p class="muted">${t("Le programme choisi remplace la liste prévue pour cette date. Tes séries sont conservées.")}</p>
-    ${btn('saveplan',t('Enregistrer'),'primary')}`);
+    ${btn('saveplan',t('Enregistrer'),'primary')}
+    ${day().plan||day().machines?btn('reset-plan',t('Revenir au programme hebdomadaire'),'secondary'):''}`);
 }
 function customEditor(){
   const ids=program();
@@ -349,16 +350,78 @@ function newMachine(){
   };
 }
 
+function logEditor(k,id){
+  const entry=day(k).entries.find(e=>e.id===id);
+  if(id&&!entry)return;
+  const ids=Object.keys(machines).sort((a,b)=>machines[a][0].localeCompare(machines[b][0]));
+  const first=entry?.machine||day(k).entries.at(-1)?.machine||day(k).machines?.[0]||plans[group(k)][3][0]||'runner';
+  show(t(entry?'Modifier la saisie':'Ajouter au journal'),`
+    <form class="log-form">
+      <label>${t('Date')}<input type="date" name="date" required value="${k}" max="${data.today}" ${entry?'disabled':''}></label>
+      <label>${t('Machines')}<select name="machine">${ids.map(m=>`<option value="${m}" ${m===first?'selected':''}>${model(m)} · ${escape(series(m))}</option>`).join('')}</select></label>
+      <div class="log-fields"></div>
+      <button class="primary" type="submit">${t('Enregistrer')}</button>
+    </form>`);
+  const form=modal.querySelector('form'),fields=form.elements;
+  function refresh(){
+    const m=fields.machine.value,e=entry?.machine===m?entry:{};
+    $('.log-fields').innerHTML=cardio(m)?
+      timeFields(e.seconds??600)+logField('km','Distance (km)',e.km??0,0,500,true)+
+      logField('speed','Vitesse (km/h)',e.speed??0,0,50,true)+logField('slope','Pente (%)',e.slope??0,-10,50,true):
+      logField('kg','Poids (kg)',e.kg??0,0,2000,true)+logField('reps','Répétitions',e.reps??10,1,999)+
+      logField('rest','Repos (s)',e.rest??90,0,900);
+  }
+  fields.machine.onchange=refresh;
+  refresh();
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const machine=fields.machine.value,date=fields.date.value;
+    const values=cardio(machine)?{seconds:readTime(fields),km:+fields.km.value,speed:+fields.speed.value,slope:+fields.slope.value}:
+      {kg:+fields.kg.value,reps:+fields.reps.value,rest:+fields.rest.value};
+    if(await request('log',{date,machine,...values,id,requestId:crypto.randomUUID()})){
+      modal.close();render();notice(t('Journal mis à jour.'));
+      document.getElementById('log-'+date)?.scrollIntoView({block:'center'});
+    }
+  };
+}
+function logField(name,title,value,min,max,decimal=false){
+  return `<label>${t(title)}<input name="${name}" type="number" inputmode="${decimal?'decimal':'numeric'}" step="${decimal?'any':1}" min="${min}" max="${max}" value="${value}" required></label>`;
+}
+function timeFields(s){
+  return logField('minutes','Durée (min)',Math.floor(s/60),0,1440)+logField('seconds','Secondes',s%60,0,59);
+}
+const readTime=f=>60*Number(f.minutes.value)+Number(f.seconds.value);
+function sessionEditor(k){
+  const d=day(k);
+  show(label(k),`${dot(group(k))} ${t(plans[group(k)][0])}
+    ${d.started?`<p>${t('Séance en cours')}</p>`:`<form class="log-form">
+      <div class="log-fields">${timeFields(d.elapsed)}</div>
+      <button class="primary" type="submit">${t('Modifier la durée')}</button></form>`}
+    ${btn('log-plan:'+k,icon('calendar')+t('Modifier le programme'),'secondary')}
+    ${btn('log-custom:'+k,icon('edit')+t('Mes exercices'),'secondary')}
+    ${d.started?'':btn('clear-log:'+k,icon('trash')+t('Supprimer la séance'),'danger')}`);
+  const form=modal.querySelector('form');
+  if(form)form.onsubmit=async event=>{
+    event.preventDefault();
+    if(await request('duration',{date:k,elapsed:readTime(form.elements)})){
+      modal.close();render();notice(t('Journal mis à jour.'));
+    }
+  };
+}
 function entries(m,k){
   return records(m,k).map((e,i)=>`<div class="record"><span>${cardio(m)?(treadmill(m)?t('Tapis'):'Cardio'):t('Série')+' '+(i+1)}</span>
     <b>${summary(e)}</b><small>${cardio(m)?e.speed+' km/h'+(treadmill(m)?' · '+e.slope+' %':''):t('Repos')+' '+e.rest+' s'}</small>
+    ${page==='history'?btn('edit-log:'+k+':'+e.id,icon('edit',16),'square',t('Modifier la saisie')+' '+(i+1)):''}
     ${btn('delete:'+k+':'+e.id,icon('trash',16),'square',t('Supprimer la saisie')+' '+(i+1))}</div>`).join('');
 }
 function journal(){
   const dates=Object.keys(data.days).filter(k=>day(k).entries.length||day(k).started||day(k).elapsed).sort().reverse();
   return `<div class="welcome row"><div><h1>${t("Journal")}</h1><p class="muted">${dates.length} ${dates.length===1?t('journée d’entraînement'):t('journées d’entraînement')}</p></div>${btn('export',icon('download',16)+'CSV','secondary')}</div>
-    <div class="journal">${dates.map(k=>`<section class="panel">
+    ${btn('new-log',icon('plus')+t('Ajouter au journal'),'primary new-log')}
+    <div class="journal">${dates.map(k=>`<section class="panel" id="log-${k}">
     <div class="row"><h2 class="cap">${label(k,{day:'numeric',month:'long',year:'numeric'})}</h2>${btn('date:'+k,shortTime(elapsed(day(k)))+icon('next',16),'link')}</div>
+    <small>${dot(group(k))} ${t(plans[group(k)][0])}</small>
+    <div class="row log-tools">${btn('session:'+k,icon('edit',16)+t('Modifier la séance'),'link')}${btn('new-log:'+k,icon('plus',16)+t('Ajouter'),'link')}</div>
     ${[...new Set(day(k).entries.map(e=>e.machine))].map(m=>`<div class="row entry">${pic(m)}<strong class="grow">${model(m)}</strong></div>${entries(m,k)}`).join('')}
     </section>`).join('')||`<section class="panel empty">${icon('history',40)}<h2>${t("Ton journal est prêt")}</h2><p>${t("Retrouve ici tes séries et tes séances de tapis.")}</p>${btn('calendar',t('Voir mon programme'),'primary')}</section>`}</div>`;
 }
@@ -489,7 +552,7 @@ async function handle(action,a,b){
     const payload=plan?{plan:$('[name=plan]:checked').value,repeat:$('#repeat').checked}:
       {machines:[...modal.querySelectorAll('input:checked')].map(e=>e.value)};
     if(!plan&&!payload.machines.length){show(t('Aucun exercice'),`<p>${t('Prévoir une journée de repos ?')}</p>${btn('restday',t('Journée de repos'),'primary')}`);return}
-    if(await request(plan?'plan':'custom',payload)){modal.close();go('calendar',false);notice(t('Programme mis à jour.'))}
+    if(await request(plan?'plan':'custom',payload)){modal.close();go(page==='history'?'history':'calendar',false);notice(t('Programme mis à jour.'))}
     return;
   }
   if(action==='restday'){if(await request('plan',{plan:'rest'})){modal.close();go('calendar')}return}
@@ -546,6 +609,32 @@ async function handle(action,a,b){
     return;
   }
   if(action==='run'||action==='cancel'){if(await request(action))render();return}
+  if(action==='new-log'||action==='edit-log'){
+    if(!navigator.onLine||pending.length){notice(t('Connexion requise.'));return}
+    logEditor(a||data.today,b?Number(b):undefined);return;
+  }
+  if(action==='session'){sessionEditor(a);return}
+  if(action==='log-plan'||action==='log-custom'){
+    selected=a;
+    if(action==='log-plan')planEditor();else customEditor();
+    return;
+  }
+  if(action==='reset-plan'){
+    if(await request('reset_plan')){modal.close();render();notice(t('Programme mis à jour.'))}
+    return;
+  }
+  if(action==='clear-log'){
+    const d=day(a);
+    show(t('Supprimer la séance')+' ?',`<p><strong>${label(a,{day:'numeric',month:'long',year:'numeric'})} · ${shortTime(d.elapsed)}</strong></p>
+      <p>${t('Toutes les saisies et la durée seront effacées. Le programme reste inchangé.')}</p>
+      <button type="button" class="danger" id="confirm-clear">${t('Supprimer')}</button>${btn('close',t('Annuler'),'secondary')}`);
+    $('#confirm-clear').onclick=async()=>{
+      if(await request('clear_session',{date:a,ids:d.entries.map(e=>e.id),elapsed:d.elapsed})){
+        modal.close();render();notice(t('Journal mis à jour.'));
+      }
+    };
+    return;
+  }
   if(action==='delete'){
     show(t('Supprimer cette saisie ?'),btn('remove:'+a+':'+b,t('Supprimer'),'danger')+btn('close',t('Annuler'),'secondary'));return;
   }
