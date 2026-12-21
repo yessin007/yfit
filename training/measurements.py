@@ -9,14 +9,34 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .equipment import allowed, normalized_photo
-from .models import Measurement
+from .models import Measurement, Profile
+
+
+def profile_height():
+    height = Profile.objects.filter(pk=1).values_list("height_cm", flat=True).first()
+    return float(height) if height is not None else None
+
+
+def decimal_field(raw, upper):
+    if not raw.strip():
+        return None
+    value = Decimal(raw.strip().replace(",", "."))
+    if not value.is_finite() or not 0 < value < upper or value.as_tuple().exponent < -2:
+        raise ValueError
+    return value
 
 
 def list_measurements():
     return [
-        {"date": m.date.isoformat(), "kg": float(m.kg) if m.kg is not None else None, "photo": m.has_photo}
+        {"date": m.date.isoformat(), "kg": float(m.kg) if m.kg is not None else None, "photo": m.has_photo,
+         "muscle": float(m.muscle_kg) if m.muscle_kg is not None else None,
+         "fat": float(m.fat_pct) if m.fat_pct is not None else None}
         for m in Measurement.objects.defer("photo").order_by("date")
     ]
+
+
+def response():
+    return JsonResponse({"measurements": list_measurements(), "height": profile_height()})
 
 
 @never_cache
@@ -31,15 +51,16 @@ def save(request):
             raise ValueError
         if request.POST.get("delete") == "1":
             Measurement.objects.filter(date=when).delete()
-            return JsonResponse({"measurements": list_measurements()})
-        raw = request.POST.get("kg", "").strip()
-        kg = Decimal(raw.replace(",", ".")) if raw else None
-        if kg is not None and (not kg.is_finite() or not 0 < kg < 1000 or kg.as_tuple().exponent < -2):
+            return response()
+        entry = Measurement.objects.select_for_update().filter(date=when).first() or Measurement(date=when)
+        for key, field, limit in (("kg", "kg", 1000), ("muscle", "muscle_kg", 1000), ("fat", "fat_pct", 100)):
+            if key in request.POST:
+                setattr(entry, field, decimal_field(request.POST[key], limit))
+        if entry.kg and entry.muscle_kg and entry.muscle_kg > entry.kg:
             raise ValueError
+        height = decimal_field(request.POST.get("height", ""), 300)
     except (InvalidOperation, ValueError, KeyError):
         return JsonResponse({"error": "Valeur incorrecte. Vérifie les champs."}, status=400)
-    entry = Measurement.objects.select_for_update().filter(date=when).first() or Measurement(date=when)
-    entry.kg = kg
     if request.POST.get("remove_photo") == "1":
         entry.photo = None
     if upload := request.FILES.get("photo"):
@@ -50,10 +71,13 @@ def save(request):
         except ValueError:
             return JsonResponse({"error": "Photo illisible."}, status=400)
     entry.has_photo = bool(entry.photo)
-    if entry.kg is None and not entry.has_photo:
-        return JsonResponse({"error": "Ajoute un poids ou une photo."}, status=400)
-    entry.save()
-    return JsonResponse({"measurements": list_measurements()})
+    if entry.kg or entry.muscle_kg or entry.fat_pct or entry.has_photo:
+        entry.save()
+    elif not entry._state.adding or "height" not in request.POST or height == profile_height():
+        return JsonResponse({"error": "Ajoute une mesure ou une photo."}, status=400)
+    if "height" in request.POST:
+        Profile.objects.update_or_create(pk=1, defaults={"height_cm": height})
+    return response()
 
 
 @never_cache

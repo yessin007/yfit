@@ -6,7 +6,7 @@ export function readCopy(){
 }
 export function clearCopy(){localStorage.removeItem(storageKey)}
 export function writeCopy(config,data,pending){
-  const copy={...data,notes:{},measurements:[]};
+  const copy={...data,notes:{},measurements:[],height:null};
   delete copy.token;
   localStorage.setItem(storageKey,JSON.stringify({config,data:copy,pending}));
 }

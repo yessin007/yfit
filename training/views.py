@@ -19,7 +19,7 @@ from django.views.decorators.http import require_http_methods
 from .catalog import PLANS, WEEK
 from .equipment import allowed, catalogue, machine_part
 from .models import AppliedAction, Day, Entry, Schedule, Favorite, MachineNote
-from .measurements import list_measurements
+from .measurements import list_measurements, profile_height
 
 
 def health(request):
@@ -77,7 +77,7 @@ def snapshot():
             entries=[{k: v for k, v in vars(e).items() if k not in ("_state", "day_id") and v is not None}
                      for e in d.entries.all()],
         )
-    return {"measurements": list_measurements(),
+    return {"height": profile_height(), "measurements": list_measurements(),
             "goals": {s.start.isoformat(): s.goal for s in Schedule.objects.exclude(goal="")},
             "notes": dict(MachineNote.objects.values_list("machine", "text")),
             "favorites": list(Favorite.objects.values_list("machine", flat=True)),

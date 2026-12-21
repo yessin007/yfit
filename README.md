@@ -30,7 +30,15 @@ Dans le profil, « Ma semaine » affiche une proposition selon l’objectif et l
 
 L’onglet Progrès montre les 15 dernières dates par machine et le meilleur résultat de tout le journal. Chaque point représente la charge maximale ou la distance cumulée de la journée. Les badges se calculent à partir des entrées réellement enregistrées. Le bouton CSV exporte les séries, les routines et les entrées cardio, sans les notes ni le suivi corporel.
 
-Dans « Poids & photos », on peut ajouter un poids, une photo ou les deux par date et comparer deux dates. Les photos sont redimensionnées et réencodées sur le serveur. Les originaux ne sont pas conservés. La base PostgreSQL contient les mesures et les photos. En mode local, toute personne qui utilise la session de l’ordinateur peut accéder à cette instance.
+## Profil et bilans corporels
+
+Dans « Yessin », choisir « Modifier » pour saisir la taille du profil en centimètres et les valeurs datées. Le poids et la masse musculaire se saisissent en kg, la masse grasse en %. Les valeurs de composition corporelle sont facultatives et proviennent des relevés saisis. YFit ne déduit pas le muscle du poids. Supprimer une mesure conserve la taille du profil.
+
+Ouvrir « Mes bilans » ou « Progrès → Corps & photos » pour choisir 15 jours, 30 jours ou un mois civil. Les courbes affichent toutes les mesures disponibles sur la période, sans inventer de relevé manquant. La variation compare la première et la dernière valeur disponibles. La masse grasse évolue en points de pourcentage. Le bilan mensuel intègre la dernière mesure disponible du mois précédent si le mois choisi contient une valeur pour cet indicateur. Les séances, le volume soulevé et le cardio concernent uniquement la période choisie.
+
+Un rappel apparaît dans l’application après 15 et 30 jours à partir de la première mesure, puis chaque mois. Le calendrier donne accès au bilan du mois précédent si des mesures y ont été enregistrées. Aucun message ni notification système n’est envoyé. [Voir un exemple sur données fictives](design/bilan-demo.png).
+
+Dans « Corps & photos », on peut ajouter une photo par date et comparer deux dates. Les photos sont redimensionnées et réencodées sur le serveur. Les originaux ne sont pas conservés. La base PostgreSQL contient les mesures et les photos. En mode local, toute personne qui utilise la session de l’ordinateur peut accéder à cette instance.
 
 ## Corriger le journal
 

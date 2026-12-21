@@ -60,7 +60,15 @@ class MachineNote(models.Model):
     text = models.CharField(max_length=240)
 
 
+class Profile(models.Model):
+    """Single owner, same scope as the training journal."""
+
+    height_cm = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+
+
 class Measurement(models.Model):
+    muscle_kg = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    fat_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True)
     date = models.DateField(primary_key=True)
     kg = models.DecimalField(max_digits=5, decimal_places=2, null=True)
     photo = models.BinaryField(null=True)

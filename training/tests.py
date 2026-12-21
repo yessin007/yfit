@@ -252,7 +252,7 @@ class TrainingTests(TestCase):
         api = "/api/measurements/"
         url = f"/measurements/{self.date}/"
         result = self.client.post(api, {"date": self.date, "kg": "78,25", "photo": photo})
-        self.assertEqual(result.json()["measurements"], [{"date": self.date, "kg": 78.25, "photo": True}])
+        self.assertEqual(result.json()["measurements"], [{"date": self.date, "kg": 78.25, "photo": True, "muscle": None, "fat": None}])
         self.assertIn("no-store", self.client.get(url)["Cache-Control"])
         self.assertNotContains(self.client.get("/offline/"), "78.25")
         with self.settings(LOCAL=False):
@@ -264,6 +264,37 @@ class TrainingTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
         result = self.client.post(api, {"date": self.date, "delete": "1"})
         self.assertEqual(result.json()["measurements"], [])
+
+    def test_profile_and_dated_composition(self):
+        api = "/api/measurements/"
+        response = self.client.post(api, {"date": self.date, "height": "182,5"})
+        self.assertEqual(response.json(), {"height": 182.5, "measurements": []})
+        result = self.client.post(api, {"date": self.date, "kg": "78.5", "muscle": "36,3", "fat": "17.55"})
+        self.assertEqual(result.status_code, 200)
+        # A client sending only weight must preserve the newer optional fields.
+        self.client.post(api, {"date": self.date, "kg": "79"})
+        snapshot = self.client.get("/api/").json()
+        self.assertEqual(snapshot["height"], 182.5)
+        self.assertEqual(snapshot["measurements"], [
+            {"date": self.date, "kg": 79, "photo": False, "muscle": 36.3, "fat": 17.55}
+        ])
+        self.assertNotContains(self.client.get("/offline/"), "182.5")
+        with self.settings(LOCAL=False):
+            self.assertEqual(self.client.post(api, {"date": self.date, "height": 185}).status_code, 401)
+            self.assertEqual(self.client.get("/api/").status_code, 401)
+        deleted = self.client.post(api, {"date": self.date, "delete": "1"})
+        self.assertEqual(deleted.json(), {"measurements": [], "height": 182.5})
+
+    def test_invalid_profile_change_is_atomic(self):
+        api = "/api/measurements/"
+        self.client.post(api, {"date": self.date, "height": 180, "kg": 70})
+        for invalid in [{"fat": 100}, {"fat": -1}, {"muscle": 71}, {"muscle": "NaN"},
+                        {"height": "Infinity"}, {"height": 0}, {"height": 301}, {"muscle": "12.345"}]:
+            result = self.client.post(api, {"date": self.date, "height": 181, **invalid})
+            self.assertEqual(result.status_code, 400, invalid)
+        snapshot = self.client.get("/api/").json()
+        self.assertEqual(snapshot["height"], 180)
+        self.assertIsNone(snapshot["measurements"][0]["muscle"])
 
     def test_invalid_weight(self):
         for kg in ["NaN", "0", "78.055", "Infinity", "", "-10"]:

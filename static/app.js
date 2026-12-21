@@ -1,3 +1,4 @@
+import {report,profileCard,shiftMonth,followUp} from './body.js';
 import {demonstration} from './exercise-view.js';
 import {musclePicker} from './anatomy.js';
 import {routinePicker,runRoutine,names} from './routines.js';
@@ -24,6 +25,7 @@ let data=cached?device.data:JSON.parse($('#data').textContent);
 let offset=cached?0:data.now-Date.now();
 if(cached)data.today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
 let selected=data.today;
+let reportMode='month',reportMonth=data.today.slice(0,7),bodyField='kg';
 let focusMachine='',progressTab='lifts',photoDates=[];
 let page = 'calendar', busy = false, filter = [], term = '', draft, noticeTimeout;
 const currentTime = () => Date.now()+offset;
@@ -204,10 +206,16 @@ function stats(){
   const done=dates.filter(loggedDay),goal=dates.filter(d=>group(d)!=='rest'||day(d).machines).length;
   const sets=dates.flatMap(k=>day(k).entries).filter(e=>!cardio(e.machine)).length;
   const seconds=dates.reduce((s,k)=>s+totalTime(k),0);
+  const next=followUp(data.measurements);
+  const lastMonth=shiftMonth(data.today.slice(0,7),-1);
+  const hasReport=data.measurements.some(m=>m.date.startsWith(lastMonth));
   return `<section class="panel stats">
     <div class="row"><h2>${dates.includes(data.today)?t('Cette semaine'):t('Semaine du')+' '+label(dates[0],{day:'numeric',month:'short'})}</h2>${btn('progress',icon('bars'),'link',t('Progrès'))}</div>
     <div class="numbers"><div><b>${done.length}<small> / ${goal}</small></b>${t("Séances")}</div><div><b>${sets}</b>${t("Séries")}</div><div><b>${Math.floor(seconds/60)}<small> min</small></b>${t("Durée")}</div></div>
     <div class="segments">${dates.map(d=>`<i class="${done.includes(d)?'filled':group(d)==='rest'?'off':''}"></i>`).join('')}</div>
+    ${page==='calendar'&&dates.includes(data.today)?`
+      ${next&&next<=data.today?btn('measure:'+data.today,icon('calendar',16)+t('Actualiser mes mesures'),'link report-link'):''}
+      ${hasReport?btn('body-report:'+lastMonth,icon('progress',16)+t('Bilan')+' · '+label(lastMonth+'-01',{month:'long'}),'link report-link'):''}`:''}
   </section>`;
 }
 function exercise(m){
@@ -559,13 +567,24 @@ async function handle(action,a,b){
     modal.close();notice(t(offlineEnabled?'Hors ligne activé':'Copie supprimée.'));return;
   }
   if(action==='profile'){
-    show('Yessin',`<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
+    show('Yessin',`${profileCard(data,label,btn)}<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
   }
   if(action in tabs){modal.close();go(action);return}
   if(action==='coach'){coach();return}
   if(action==='graph'){focusMachine=a;progressTab='lifts';modal.close();go('progress');return}
   if(action==='progress-tab'){progressTab=a;render();return}
   if(action==='export'){exportLog(data,machines);return}
+  if(action==='body-report'){
+    reportMonth=a||data.today.slice(0,7);reportMode='month';progressTab='body';
+    modal.close();go('progress');return;
+  }
+  if(action==='period'){reportMode=a;reportMonth=data.today.slice(0,7);render();return}
+  if(action==='report-month'){
+    const month=shiftMonth(reportMonth,Number(a));
+    if(month<=data.today.slice(0,7)&&month>='1000-01')reportMonth=month;
+    render();return;
+  }
+  if(action==='body-field'){bodyField=a;render();return}
   if(action==='measure'){measure(a);return}
   if(action==='delete-measure'){
     show(t('Supprimer cette saisie ?'),btn('destroy-measure:'+a,t('Supprimer'),'danger')+btn('close',t('Annuler'),'secondary'));return;
@@ -777,7 +796,7 @@ function progress(){
       <div class="best row">${icon('trophy',26)}<div class="grow">${t('Record personnel')}<small>${label(record.date,{day:'numeric',month:'short',year:'numeric'})}</small></div><b>${record.value} ${unit}</b></div>`;
   } else chart=`<div class="empty">${icon('bars',36)}<h2>${t('Prêt pour ton premier record ?')}</h2><p>${t('Valide une série pour commencer ta courbe.')}</p>${btn('calendar',t('Voir mon programme'),'primary')}</div>`;
   return `<div class="welcome row"><h1>${t('Progrès')}</h1>${btn('export',icon('download',16)+'CSV','secondary','CSV')}</div>
-    <div class="switcher">${btn('progress-tab:lifts',t('Performances'),body?'':'chosen')}${btn('progress-tab:body',t('Poids & photos'),body?'chosen':'')}</div>
+    <div class="switcher">${btn('progress-tab:lifts',t('Performances'),body?'':'chosen')}${btn('progress-tab:body',t('Corps & photos'),body?'chosen':'')}</div>
     ${body?bodyProgress():`<div class="insights">
     <section class="panel insight">${chart}</section>
     <div><section class="panel insight"><h2>${t('Badges')}</h2><div class="badges">${badges(data.days)}</div></section>
@@ -785,23 +804,30 @@ function progress(){
 }
 function bodyProgress(){
   const items=data.measurements||[];
-  const weights=items.filter(e=>e.kg!==null).map(e=>({date:e.date,value:e.kg}));
+
   const pics=items.filter(e=>e.photo).map(e=>e.date);
   if(photoDates.length!==2||!photoDates.every(k=>pics.includes(k)))photoDates=[pics[0],pics.at(-1)];
   const compare=pics.length?photoDates.slice(0,Math.min(pics.length,2)).map((date,i)=>`<div>
     <select aria-label="${t(i?'Après':'Avant')}" data-side="${i}">${pics.map(k=>`<option value="${k}" ${date===k?'selected':''}>${label(k,{day:'numeric',month:'short',year:'numeric'})}</option>`).join('')}</select>
     <img alt="${date}" src="/measurements/${date}/"></div>`).join(''):`<p class="muted">${t('Ajoute deux photos datées pour les comparer.')}</p>`;
   return `<div class="insights">
-    <section class="panel insight"><div class="row"><h2>${t('Mon poids')}</h2>${btn('measure:'+data.today,icon('plus',17)+t('Ajouter'),'link')}</div>
-    ${graph(weights,'kg',label,t('Dernier poids'))}
-    ${items.slice().reverse().map(e=>btn('measure:'+e.date,`<span class="grow">${label(e.date,{day:'numeric',month:'short',year:'numeric'})}</span>${e.photo?icon('camera',18):''} ${e.kg!==null?e.kg+' kg':''} ${icon('next',16)}`,'measurement')).join('')}</section>
-    <section class="panel insight"><h2>${t('Avant / après')}</h2><div class="compare">${compare}</div></section></div>`;
+    ${report(data,reportMode,reportMonth,bodyField,label,btn)}
+    <div class="body-aside">
+    <section class="panel insight"><div class="row"><h2>${t('Historique')}</h2>${btn('measure:'+data.today,icon('plus',17)+t('Ajouter'),'link')}</div>
+    ${items.slice().reverse().map(e=>btn('measure:'+e.date,`<span class="grow">${label(e.date,{day:'numeric',month:'short',year:'numeric'})}
+      <small>${[e.kg!=null?e.kg+' kg':'',e.muscle!=null?t('Muscle')+' '+e.muscle+' kg':'',e.fat!=null?t('Masse grasse')+' '+e.fat+' %':''].filter(Boolean).join(' · ')}</small></span>${e.photo?icon('camera',18):''}${icon('next',16)}`,'measurement')).join('')||`<p class="muted">${t('Aucune mesure pour le moment.')}</p>`}</section>
+    <section class="panel insight"><h2>${t('Avant / après')}</h2><div class="compare">${compare}</div></section></div></div>`;
 }
-function measure(date){
+function measure(date,height=data.height){
+  if(!navigator.onLine||pending.length||data.height===undefined){notice(t('Connexion requise.'));return}
   const entry=data.measurements.find(e=>e.date===date);
-  show(t('Poids & photos'),`<form id="measure-form">
+  show(t('Mes mesures'),`<form id="measure-form">
+    <label>${t('Taille du profil (cm)')}<input type="number" step=".01" inputmode="decimal" min=".01" max="299.99" name="height" value="${escape(height??'')}"></label>
     <label>${t('Date')}<input type="date" name="date" max="${data.today}" value="${date}" required></label>
     <label>${t('Poids (kg)')}<input type="number" step=".01" inputmode="decimal" min=".01" max="999.99" name="kg" value="${entry?.kg??''}"></label>
+    <label>${t('Masse musculaire (kg)')}<input type="number" step=".01" inputmode="decimal" min=".01" max="999.99" name="muscle" value="${entry?.muscle??''}"></label>
+    <label>${t('Masse grasse (%)')}<input type="number" step=".01" inputmode="decimal" min=".01" max="99.99" name="fat" value="${entry?.fat??''}"></label>
+    <p class="muted">${t('Muscle et masse grasse facultatifs. Recopie les valeurs de ta balance si elle les fournit.')}</p>
     <label class="picker">${icon('camera')}<span>${t(entry?.photo?'Changer la photo':'Choisir une photo')}</span><input type="file" name="photo" accept="image/*"></label>
     ${entry?.photo?`<label class="choice"><input type="checkbox" name="remove_photo" value="1">${t('Retirer la photo')}</label>`:''}
     <p role="alert"></p>
@@ -809,7 +835,7 @@ function measure(date){
     ${entry?btn('delete-measure:'+date,t('Supprimer'),'danger'):''}
     </form>`);
   const form=$('#measure-form');
-  form.elements.date.onchange=e=>{if(e.target.value)measure(e.target.value)};
+  form.elements.date.onchange=e=>{if(e.target.value)measure(e.target.value,form.elements.height.value)};
   form.photo.onchange=()=>form.querySelector('.picker span').textContent=form.photo.files[0]?.name||t('Choisir une photo');
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -852,8 +878,15 @@ async function saveMeasurement(payload){
       return;
     }
     data.measurements=result.measurements;
+    data.height=result.height;
     photoDates=[];
-    modal.close();render();
+    if(!payload.has('delete')){
+      reportMonth=payload.get('date').slice(0,7);
+      reportMode='month';
+      bodyField=payload.get('kg')?'kg':payload.get('muscle')?'muscle':payload.get('fat')?'fat':'kg';
+    }
+    progressTab='body';modal.close();go('progress');
+    notice(t('Mesures mises à jour.'));
   }catch{notice(t('Connexion requise.'))}finally{busy=false}
 }
 function coach(){

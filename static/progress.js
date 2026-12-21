@@ -11,22 +11,22 @@ export function seriesFor(data, machine, cardio, extra=false) {
   });
 }
 const round = value=>Number(value.toFixed(2));
-export function graph(points, unit, label, title) {
+export function graph(points, unit, label, title, {timeline=false,deltaUnit=unit}={}) {
   if(!points.length)return `<p class="muted chart-empty">${t('Aucune mesure pour le moment.')}</p>`;
-  const recent = points.slice(-15);
+  const recent = timeline ? points : points.slice(-15);
   const values = recent.map(p=>p.value);
   const min = Math.min(...values), max = Math.max(...values);
   const first = recent[0], last = recent.at(-1), change=round(last.value-first.value);
   const delta = change>0?'+'+change:change;
   const xy = recent.map((p,i)=>({
-    x:recent.length===1 ? 160 : 10+i*300/(recent.length-1),
+    x:recent.length===1 ? 160 : 10+300*(timeline?(Date.parse(p.date)-Date.parse(first.date))/(Date.parse(last.date)-Date.parse(first.date)):i/(recent.length-1)),
     y:max===min ? 56 : 94-(p.value-min)*76/(max-min)
   }));
   const path = xy.map(({x,y},i)=>`${i?'L':'M'}${x} ${y}`).join(' ');
   const pointList=recent.slice().reverse().map(p=>`<div class="row"><small>${label(p.date,{day:'numeric',month:'short',year:'numeric'})}</small><b>${p.value} ${unit}</b></div>`).join('');
   return `<div class="chart">
     <div class="row"><div><small>${title}</small><b class="reading">${last.value} ${unit}</b></div>
-      ${recent.length>1?`<span class="delta">${delta} ${unit}</span>`:''}</div>
+      ${recent.length>1?`<span class="delta">${delta} ${deltaUnit}</span>`:''}</div>
     <svg viewBox="0 0 320 110" role="img" aria-label="${title}">
       <path d="M5 18H315 M5 56H315 M5 94H315" stroke="currentColor" opacity=".16" stroke-dasharray="3 4"/>
       <path d="${path} L${xy.at(-1).x} 106 H${xy[0].x}Z" fill="currentColor" opacity=".08"/>
