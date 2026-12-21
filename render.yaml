@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: yfit-yessin007
+    branch: main
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health/
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: YFIT_PASSWORD
+        sync: false

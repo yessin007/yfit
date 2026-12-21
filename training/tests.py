@@ -1,0 +1,207 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from .catalog import MACHINES
+from .models import Day, Entry, Schedule
+
+
+@override_settings(LOCAL=True)
+class TrainingTests(TestCase):
+    def setUp(self):
+        self.date = timezone.localdate().isoformat()
+
+    def post(self, action, status=200, **details):
+        body = {"date": self.date, "action": action, **details}
+        response = self.client.post("/api/", body, content_type="application/json")
+        self.assertEqual(response.status_code, status, response.content)
+        return response.json()
+
+    def test_schedule_and_custom_selection(self):
+        self.post("plan", plan="legs", repeat=True)
+        self.post("custom", machines=["leg", "leg", "curl"])
+        self.assertEqual(Schedule.objects.get().plan, "legs")
+        self.assertEqual(Day.objects.get().machines, ["leg", "curl"])
+        self.post("plan", plan="rest", repeat=False)
+        self.assertIsNone(Day.objects.get().machines)
+        self.assertEqual(Schedule.objects.get().plan, "legs")
+
+    def test_save_reload_and_finish(self):
+        now = timezone.now()
+        with patch("training.views.timezone.now", return_value=now):
+            self.post("start", machine="chest")
+            result = self.post("set", machine="chest", kg=42.5, reps=11, rest=90)
+            self.assertEqual(result["days"][self.date]["restUntil"], int(now.timestamp()*1000)+90000)
+        with patch("training.views.timezone.now", return_value=now+timedelta(seconds=33)):
+            self.post("start", machine="shoulder")
+            self.post("rest", seconds=0)
+            result = self.client.get("/api/").json()["days"][self.date]
+            self.assertEqual(result["entries"][0]["kg"], 42.5)
+            self.assertIsNone(result["restUntil"])
+            self.post("finish")
+        self.assertEqual(Day.objects.get().elapsed, 33)
+        self.post("plan", plan="pull")
+        self.assertEqual(Entry.objects.count(), 1)
+        self.post("remove", id=Entry.objects.get().id)
+        self.assertFalse(Entry.objects.exists())
+
+    def test_treadmill(self):
+        self.post("start", machine="runner")
+        self.post("run")
+        self.post("finish", 400)
+        self.post("cardio", seconds=600, speed=6, slope=2, km=1)
+        self.post("finish")
+        entry = Entry.objects.get()
+        self.assertEqual((entry.seconds, entry.km, entry.slope), (600, 1, 2))
+        self.assertIsNone(entry.day.treadmill)
+
+    def test_invalid_requests_do_not_write(self):
+        self.post("custom", 400, machines=["unknown"])
+        self.post("plan", 400, plan="<script>")
+        self.post("start", 400, machine="chest", date="2099-01-01")
+        self.assertFalse(Day.objects.exists())
+        self.post("start", machine="chest")
+        self.post("start", 400, machine="chest", date="2020-01-01")
+        for value in [False, -3, 0, 3.5, 1000, "4"]:
+            self.post("set", 400, machine="chest", kg=10, reps=value, rest=90)
+        self.post("set", 400, machine="leg", kg=10, reps=10, rest=30)
+        self.assertFalse(Entry.objects.exists())
+
+    @override_settings(LOCAL=False)
+    def test_private_deployment(self):
+        self.assertRedirects(self.client.get("/"), "/login/")
+        self.assertEqual(self.client.get("/api/").status_code, 401)
+        User.objects.create_user(username="yessin", password="test-password")
+        self.client.post("/login/", {"password": "test-password"})
+        self.assertEqual(self.client.get("/api/").status_code, 200)
+        self.client.post("/logout/")
+        self.assertEqual(self.client.get("/api/").status_code, 401)
+
+    def test_catalogue(self):
+        from django.contrib.staticfiles.finders import find
+        for machine in MACHINES:
+            self.assertTrue(find(f"machines/{machine}.webp"), machine)
+        self.assertContains(self.client.get("/"), "YFit")
+        self.assertEqual(self.client.get("/sw.js").status_code, 200)
+
+    def test_all_cardio_models_keep_their_own_log(self):
+        for key, (_, muscle, series) in MACHINES.items():
+            if muscle != "Cardio":
+                continue
+            with self.subTest(machine=key):
+                self.post("start", machine=key)
+                self.post("set", 400, machine=key, kg=3, reps=2, rest=10)
+                self.post("cardio", seconds=600, speed=6, slope=0, km=1)
+                self.assertEqual(Entry.objects.last().machine, key)
+
+    def test_favorites(self):
+        self.post("favorite", machine="unknown", enabled=True, status=400)
+        for _ in range(2):
+            self.post("favorite", machine="pure_hack_squat", enabled=True)
+        self.assertEqual(self.client.get("/api/").json()["favorites"], ["pure_hack_squat"])
+        self.assertEqual(self.post("favorite", machine="pure_hack_squat", enabled=False)["favorites"], [])
+        self.assertFalse(Day.objects.exists())
+
+    def test_photo_and_personal_machine(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.contrib.staticfiles.finders import find
+        from pathlib import Path
+        photo = SimpleUploadedFile("test.webp", Path(find("machines/chest.webp")).read_bytes())
+        response = self.client.post("/api/machines/", {"name": "Presse A", "muscle": "Jambes", "photo": photo})
+        self.assertEqual(response.status_code, 201)
+        key = response.json()["key"]
+        url = "/photos/" + key[5:] + "/"
+        img = self.client.get(url)
+        self.assertEqual(img["Content-Type"], "image/webp")
+        self.assertIn("no-store", img["Cache-Control"])
+        self.post("custom", machines=[key])
+        self.post("favorite", machine=key, enabled=True)
+        self.post("start", machine=key)
+        self.post("set", machine=key, kg=30, reps=10, rest=45)
+        self.assertEqual(Entry.objects.get().machine, key)
+        self.assertContains(self.client.get("/"), "Presse A")
+        with self.settings(LOCAL=False):
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.post("/api/machines/").status_code, 401)
+
+    def test_reject_invalid_photo(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        photo = SimpleUploadedFile("test.jpg", b"invalid")
+        result = self.client.post("/api/machines/", {"name": "Bike", "muscle": "Cardio", "photo": photo})
+        self.assertEqual(result.status_code, 400)
+
+    def test_machine_notes(self):
+        result = self.post("note", machine="chest", text="Siège 4")
+        self.assertEqual(result["notes"]["chest"], "Siège 4")
+        self.post("note", machine="chest", text="x"*241, status=400)
+        self.post("note", machine="chest", text="")
+        self.assertEqual(self.client.get("/api/").json()["notes"], {})
+
+    def test_week_schedule_preserves_one_off_days(self):
+        self.post("plan", plan="legs")
+        week = ["full", "rest", "cardio", "rest", "push", "pull", "rest"]
+        self.post("week", week=week[:-1], goal="balanced", status=400)
+        self.assertFalse(Schedule.objects.exists())
+        self.post("week", week=week, goal="balanced")
+        self.assertEqual(Schedule.objects.count(), 7)
+        for schedule in Schedule.objects.all():
+            self.assertEqual(schedule.plan, week[schedule.start.weekday()])
+        self.assertEqual(Day.objects.get().plan, "legs")
+
+    def test_offline_actions_can_be_replayed(self):
+        from uuid import uuid4
+        start = int(timezone.now().timestamp() * 1000) - 300000
+        actions = [
+            ("start", dict(at=start, machine="chest")),
+            ("set", dict(at=start + 30000, machine="chest", reps=8, kg=30, rest=60)),
+            ("finish", dict(at=start + 120000, machine="chest")),
+        ]
+        for _, body in actions:
+            body["requestId"] = str(uuid4())
+        for _ in range(2):
+            for action, body in actions:
+                self.post(action, **body)
+        self.assertEqual(Entry.objects.count(), 1)
+        self.assertEqual(Day.objects.get().elapsed, 120)
+        self.assertFalse(Day.objects.get().active)
+
+    def test_failed_action_not_marked_as_synced(self):
+        from uuid import uuid4
+        request_id = str(uuid4())
+        self.post("start", machine="chest")
+        self.post("set", machine="leg", reps=8, kg=15, rest=40, requestId=request_id, status=400)
+        self.post("set", machine="chest", reps=8, kg=15, rest=40, requestId=request_id)
+        self.assertEqual(Entry.objects.count(), 1)
+
+    def test_measurement_private_and_removable(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.contrib.staticfiles.finders import find
+        from pathlib import Path
+        photo = SimpleUploadedFile("test.webp", Path(find("machines/chest.webp")).read_bytes())
+        api = "/api/measurements/"
+        url = f"/measurements/{self.date}/"
+        result = self.client.post(api, {"date": self.date, "kg": "78,25", "photo": photo})
+        self.assertEqual(result.json()["measurements"], [{"date": self.date, "kg": 78.25, "photo": True}])
+        self.assertIn("no-store", self.client.get(url)["Cache-Control"])
+        self.assertNotContains(self.client.get("/offline/"), "78.25")
+        with self.settings(LOCAL=False):
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.post(api, {"date": self.date, "delete": "1"}).status_code, 401)
+        self.client.post(api, {"date": self.date, "kg": "78"})
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.post(api, {"date": self.date, "kg": "78", "remove_photo": "1"})
+        self.assertEqual(self.client.get(url).status_code, 404)
+        result = self.client.post(api, {"date": self.date, "delete": "1"})
+        self.assertEqual(result.json()["measurements"], [])
+
+    def test_invalid_weight(self):
+        for kg in ["NaN", "0", "78.055", "Infinity", "", "-10"]:
+            result = self.client.post("/api/measurements/", {"date": self.date, "kg": kg})
+            self.assertEqual(result.status_code, 400, kg)
+
+    def test_health_probe_does_not_wake_database(self):
+        with self.assertNumQueries(0):
+            self.assertEqual(self.client.get("/health/").content, b"ok")

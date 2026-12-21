@@ -1,0 +1,741 @@
+import {badges,graph,seriesFor,exportLog,suggestedWeek} from './progress.js';
+import {t,language,dateLabel,settings} from './i18n.js';
+import {icon} from './icons.js';
+const $ = selector => document.querySelector(selector);
+const app = $('#app'), modal = $('#modal');
+modal.addEventListener("close",()=>{if(!modal.open)modal.replaceChildren()});
+import {readCopy,writeCopy,clearCopy,canQueue,offlineResult} from './offline.js';
+const device=readCopy();
+const fallback=$('#offline-shell');
+if(fallback&&!device){
+  app.innerHTML=`<div class="empty"><h2>${t('Connexion requise.')}</h2><button class="primary">${t('Réessayer')}</button></div>`;
+  app.querySelector('button').onclick=()=>location.reload();
+  window.addEventListener('online',()=>location.reload());
+} else {
+  startApp();
+}
+function startApp(){
+const cached=fallback||device?.pending?.length;
+const {machines,plans,week,local}=cached?device.config:JSON.parse($('#config').textContent);
+let data=cached?device.data:JSON.parse($('#data').textContent);
+let offset=cached?0:data.now-Date.now();
+if(cached)data.today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+let selected=data.today;
+let focusMachine='',progressTab='lifts',photoDates=[];
+let page = 'calendar', busy = false, filter = '', term = '', draft, noticeTimeout;
+const currentTime = () => Date.now()+offset;
+const pad = n => String(n).padStart(2,'0');
+const key = dt => `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+const asDate = k => new Date(k+'T12:00:00');
+const label = (k,options={weekday:'long',day:'numeric',month:'long'}) => dateLabel(asDate(k),options);
+const day = (k=selected) => data.days[k] || {entries:[],elapsed:0};
+const active = () => Object.keys(data.days).find(k=>day(k).started);
+const elapsed = d => d.elapsed+(d.started?Math.max(0,Math.floor((currentTime()-d.started)/1000)):0);
+const duration = n => (n>=3600?pad(Math.floor(n/3600))+':':'')+pad(Math.floor(n/60)%60)+':'+pad(n%60);
+const shortTime = n => n<60?n+' s':(n>=3600?Math.floor(n/3600)+' h ':'')+Math.floor(n/60)%60+' min';
+const group = k => {
+  const weekday = asDate(k).getDay();
+  const start = Object.keys(data.schedule).sort().reverse().find(s=>s<=k && asDate(s).getDay()===weekday);
+  return day(k).plan || data.schedule[start] || week[(weekday+6)%7];
+};
+const program = () => day().machines || plans[group(selected)][3];
+const records = (m,k=selected) => day(k).entries.filter(e=>e.machine===m);
+const previous = m => {
+  const k = Object.keys(data.days).sort().reverse().find(d=>d<selected && records(m,d).length);
+  return k && {date:k,entry:records(m,k).at(-1)};
+};
+const summary = e => cardio(e.machine)?`${duration(e.seconds)} · ${e.km} km`:`${e.kg} kg × ${e.reps}`;
+const btn = (go,html,cls='',aria='') => `<button type="button" class="${cls}" data-go="${go}" ${aria?`aria-label="${aria}"`:''}>${html}</button>`;
+const escape = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const cardio = m => machines[m][1]==='Cardio';
+const treadmill = m => ['runner','personal_run','artis_run','skill_skillrun','excite_run_connect','skill_skillmill'].includes(m);
+const model = m => m==='runner'?t('Tapis de course'):escape(machines[m][0]);
+const series = m => machines[m][2];
+const family = m => series(m).startsWith('Hammer Strength')||series(m)==='Life Fitness'||series(m)==='Perso'?t(series(m)):'Technogym · '+series(m);
+const source = m => m.startsWith('mine_')?'/photos/'+m.slice(5)+'/':'/static/machines/'+m+'.webp';
+const pic = (m,cls='thumb') => `<img class="${cls}" src="${source(m)}" alt="${model(m)}" loading="${cls==='large'?'eager':'lazy'}">`;
+const dot = p => `<i class="dot" style="--tint:${plans[p][2]}"></i>`;
+const plural = (n,word) => `${n} ${t(word+(n===1?'':'s'))}`;
+function notice(message){
+  clearTimeout(noticeTimeout);
+  if(modal.open)modal.close();
+  $('#notice').textContent=message;
+  $('#notice').hidden=false;
+  noticeTimeout=setTimeout(()=>$('#notice').hidden=true,4200);
+}
+function show(title,html){
+  modal.innerHTML=`<div class="row"><h2 id="modal-title">${title}</h2>${btn('close',icon('close'),'square',t('Fermer'))}</div>${html}`;
+  modal.showModal();
+}
+let pending=device?.pending||[],offlineEnabled=Boolean(device),syncError='';
+const config={machines,plans,week,local};
+function remember(){
+  if(!offlineEnabled)return;
+  try{writeCopy({...config,machines},data,pending)}
+  catch{notice(t('Stockage local indisponible.'));offlineEnabled=false}
+}
+function syncStatus(){
+  const target=$('#sync');
+  target.hidden=!pending.length && navigator.onLine && !syncError;
+  target.textContent=syncError?t(syncError):pending.length?`${pending.length} · ${t('En attente de synchronisation')}`:t('Hors ligne');
+}
+async function send(command){
+  const res=await fetch('/api/',command?{
+    method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':$('#logout input').value},
+    body:JSON.stringify(command)
+  }:{cache:'no-store'});
+  if([401,403].includes(res.status)){location.reload();throw new Error('Auth')}
+  const snapshot=await res.json();
+  if(!res.ok){syncError=snapshot.error;return null}
+  return snapshot;
+}
+async function reconnect(){
+  if(busy||!navigator.onLine)return;
+  busy=true;
+  try{
+    let snapshot=await send();
+    if(!snapshot)return;
+    $('#logout input').value=snapshot.token;
+    for(const action of pending){
+      snapshot=await send(action);
+      if(!snapshot)return;
+    }
+    const synced=pending.length;
+    pending=[];syncError='';
+    data=snapshot;offset=data.now-Date.now();
+    remember();
+    if($('#offline-shell')){location.replace('/');return}
+    if(page==='work' && !day().started)page='history';
+    if(page==='work' && day().current!==draft?.machine)initDraft();
+    render();
+    if(synced)notice(t('Séance synchronisée.'));
+  }catch{syncError='Connexion requise.'}
+  finally{busy=false;syncStatus()}
+}
+async function request(action,payload={}){
+  if(busy)return false;
+  busy=true;
+  const command={date:selected,action,...payload};
+  const queueable=offlineEnabled&&canQueue(action);
+  if(queueable){
+    command.at=currentTime();
+    command.machine=payload.machine||day().current;
+    command.requestId=crypto.randomUUID();
+  }
+  try{
+    if(navigator.onLine&&!pending.length){
+      try{
+        const result=await send(command);
+        if(!result){notice(t(syncError));syncError='';return false}
+        data=result;offset=data.now-Date.now();syncError='';
+        remember();return true;
+      }catch(error){if(!queueable||error.message==='Auth')throw error}
+    }
+    if(!queueable){notice(t('Connexion requise.'));return false}
+    const result=offlineResult(data,command,machines);
+    if(!result){notice(t('Valeur incorrecte. Vérifie les champs.'));return false}
+    const queue=[...pending,command];
+    writeCopy({...config,machines},result,queue);
+    data=result;pending=queue;
+    return true;
+  }catch{
+    notice(t('Connexion interrompue. Vérifie le journal avant de réessayer.'));
+    return false;
+  }finally{busy=false;syncStatus()}
+}
+function offlineSettings(){
+  show(t('Hors ligne'),`<p>${t('Une copie du journal sera conservée sur cet appareil, sans poids corporel ni photos personnelles.')}</p>
+    <p class="muted">${t('Utilise uniquement ton appareil privé.')}</p>
+    ${pending.length?btn('sync',t('Synchroniser'),'primary'):btn('enable-offline',t(offlineEnabled?'Désactiver et effacer la copie':'Activer sur cet appareil'),'primary')}`);
+}
+function startSync(){
+  if(!pending.length)remember();
+  syncStatus();
+  window.addEventListener('online',reconnect);
+  window.addEventListener('offline',syncStatus);
+  $('#logout').addEventListener('submit',e=>{
+    if(pending.length){e.preventDefault();notice(t('En attente de synchronisation'));return}
+    clearCopy();
+  });
+  if(navigator.onLine&&(pending.length||$('#offline-shell')))reconnect();
+  setInterval(()=>{if(pending.length&&!syncError&&navigator.onLine)reconnect()},30000);
+}
+
+const tabs = {calendar:'Calendrier',machines:'Machines',history:'Journal',progress:'Progrès'};
+function render(scroll=false){
+  $('nav').setAttribute('aria-label',t('Navigation principale'));
+  $('.brand').setAttribute('aria-label',t('YFit, accueil'));
+  $('nav').innerHTML=Object.entries(tabs).map(([v,name])=>btn(v,icon(v)+t(name),page===v?'active':'')).join('');
+  const live=active();
+  let resume='';
+  if(live && page!=='work'){
+    resume=btn('resume',`<i class="dot live"></i>${t("Séance en cours")} <b data-clock></b>${icon('arrow',18)}`,'resume');
+  }
+  app.innerHTML=resume+({calendar:dashboard,machines:catalog,history:journal,progress,work:workout}[page]());
+  if(page==='machines')$('#search').value=term;
+  tick();
+  if(scroll)window.scrollTo(0,0);
+}
+function month(){
+  const dt=asDate(selected),y=dt.getFullYear(),m=dt.getMonth(),first=new Date(y,m,1);
+  let cells=({fr:['L','M','M','J','V','S','D'],en:['M','T','W','T','F','S','S'],tn:['Th','Tl','Ar','Kh','J','S','A']})[language()].map(n=>`<span>${n}</span>`).join('');
+  cells+='<div></div>'.repeat((first.getDay()+6)%7);
+  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+    const k=key(new Date(y,m,n)),p=group(k),logged=day(k).entries.length;
+    cells+=`<button data-go="date:${k}" aria-pressed="${k===selected}" aria-label="${label(k)}, ${t(plans[p][0])}${logged?', '+t('activité enregistrée'):''}" class="${k===data.today?'today':''}">
+    <span>${n}${logged?icon('check',12):dot(p)}</span></button>`;
+  }
+  return `<section class="panel month">
+  <div class="row"><h2 class="cap">${label(selected,{month:'long',year:'numeric'})}</h2>
+  <div class="flex">${btn('month:-1',icon('prev'),'square',t('Mois précédent'))}${btn('month:1',icon('next'),'square',t('Mois suivant'))}</div></div>
+  <div class="days">${cells}</div>
+  <div class="legend">${Object.entries(plans).map(([p,v])=>`<span>${dot(p)}${t(v[1])}</span>`).join('')}</div>
+  </section>`;
+}
+function stats(){
+  const first=asDate(selected);first.setDate(first.getDate()-(first.getDay()+6)%7);
+  const dates=Array.from({length:7},(_,i)=>key(new Date(first.getFullYear(),first.getMonth(),first.getDate()+i)));
+  const done=dates.filter(d=>day(d).entries.length),goal=dates.filter(d=>group(d)!=='rest'||day(d).machines).length;
+  const sets=dates.flatMap(k=>day(k).entries).filter(e=>!cardio(e.machine)).length;
+  const seconds=dates.reduce((s,k)=>s+elapsed(day(k)),0);
+  return `<section class="panel stats">
+    <div class="row"><h2>${dates.includes(data.today)?t('Cette semaine'):t('Semaine du')+' '+label(dates[0],{day:'numeric',month:'short'})}</h2>${btn('progress',icon('bars'),'link',t('Progrès'))}</div>
+    <div class="numbers"><div><b>${done.length}<small> / ${goal}</small></b>${t("Séances")}</div><div><b>${sets}</b>${t("Séries")}</div><div><b>${Math.floor(seconds/60)}<small> min</small></b>${t("Durée")}</div></div>
+    <div class="segments">${dates.map(d=>`<i class="${done.includes(d)?'filled':group(d)==='rest'?'off':''}"></i>`).join('')}</div>
+  </section>`;
+}
+function exercise(m){
+  const entries=records(m),last=entries.at(-1),past=previous(m);
+  const hint=last?summary(last):past?t('Dernier')+' · '+summary(past.entry):cardio(m)?t('Temps libre'):'3 × 10';
+  return btn('open:'+m,`${pic(m)}<span class="grow"><strong>${model(m)}</strong><small>${t(machines[m][1])}</small></span><span class="hint">${last?icon('check',16):''}${hint}</span>${icon('next',18)}`,'exercise');
+}
+function dashboard(){
+  const [name]=plans[group(selected)],ids=program(),future=selected>data.today;
+  const added=Array.from(new Set(day().entries.map(e=>e.machine))).filter(m=>!ids.includes(m));
+  const all=[...ids,...added],done=day().entries.length;
+  const start=ids.find(m=>records(m).length<(cardio(m)?1:3))||ids[0];
+  const focus=day().machines?'Ma séance':name;
+  const today=selected===data.today;
+  let cta=btn('custom',icon('plus',18)+t('Choisir mes machines'),'primary');
+  if(ids.length && !future)cta=btn(day().started?'resume':'open:'+start,icon('play',16)+(day().started?t('Reprendre'):done?t('Continuer la séance'):t('Démarrer la séance')),'primary');
+  else if(future && ids.length)cta=btn('custom',icon('edit',17)+t('Préparer la séance'),'primary');
+  return `<div class="welcome row">
+    <div><h1>${today?t('Ahla, Yessin')+' <em>!</em>':label(selected,{weekday:'long',day:'numeric',month:'long'})}</h1>
+    <div class="muted flex">${icon('pin',16)} Fitness Park · Bobigny Cœur de Ville</div></div>
+    ${today?`<span class="date cap">${label(selected)}</span>`:btn('today',t('Aujourd’hui'),'secondary')}
+  </div>
+  <div class="dashboard">
+    <section class="hero">
+      <div class="eyebrow"><i></i>${today?t('Séance du jour'):label(selected)}</div>
+      <h2>${t(focus)}</h2>
+      <div class="details">${icon('machines',18)}${plural(ids.length,'exercice')} <span>·</span> ${icon('clock',16)}${day().started?'<span data-clock></span>':day().elapsed?shortTime(day().elapsed):ids.length?t('Durée libre'):t('Récupération')}</div>
+      ${cta}
+      ${btn('plan',icon('edit',18),'edit',t('Modifier le programme'))}
+    </section>
+    ${month()}
+    <section class="program">
+      <div class="row"><h2>${t("Au programme")}</h2>${btn('custom',icon('edit',16)+t('Modifier'),'link')}</div>
+      <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t("Aucun exercice prévu. Profite de ta journée de repos.")}</p>`}</div>
+      <div class="row actions">${btn('plan',t('Groupes musculaires'),'link change')}${btn('coach',icon('calendar',16)+t('Ma semaine'),'link')}</div>
+    </section>
+    ${stats()}
+  </div>`;
+}
+function planEditor(){
+  show(t('Programme'),`<p class="cap muted">${label(selected)}</p>
+    ${Object.entries(plans).map(([p,v])=>`<label class="choice">${dot(p)}${t(v[0])}<input type="radio" name="plan" value="${p}" ${p===group(selected)?'checked':''}></label>`).join('')}
+    <label class="choice"><input type="checkbox" id="repeat"> ${t("Répéter tous les")} ${label(selected,{weekday:'long'})}${language()==='fr'?'s':''}</label>
+    <p class="muted">${t("Le programme choisi remplace la liste prévue pour cette date. Tes séries sont conservées.")}</p>
+    ${btn('saveplan',t('Enregistrer'),'primary')}`);
+}
+function customEditor(){
+  const ids=program();
+  show(t('Mes exercices'),`<p class="cap muted">${label(selected)}</p>
+    <input id="exercise-search" type="search" aria-label="${t('Rechercher une machine')}" placeholder="${t('Rechercher une machine')}">
+    <div class="choices">${[...ids,...Object.keys(machines).filter(m=>!ids.includes(m))].map(m=>`<label class="choice">${pic(m)}<span class="grow">${model(m)}<small>${t(machines[m][1])} · ${t(series(m))}</small></span><input type="checkbox" value="${m}" ${ids.includes(m)?'checked':''}></label>`).join('')}</div>
+    ${btn('savecustom',t('Enregistrer la séance'),'primary')}`);
+}
+let range='', starsOnly=false;
+const favorite = m=>data.favorites.includes(m);
+const clean = s=>s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'');
+function tiles(){
+  const words=clean(term.trim()).split(/\s+/);
+  const items=Object.keys(machines).filter(m=>{
+    const [name,part,seriesName]=machines[m];
+    if((starsOnly&&!favorite(m))||(filter&&part!==filter)||(range&&seriesName!==range))return false;
+    const search=clean([name,part,t(part),model(m),family(m)].join(' '));
+    return words.every(w=>search.includes(w));
+  }).sort((a,b)=>Number(favorite(b))-Number(favorite(a)));
+  return items.map(m=>btn('detail:'+m,`${pic(m,'product')}
+      ${favorite(m)?`<i class="liked">${icon('heart',17)}</i>`:''}
+      <span><small class="series">${t(series(m))}</small><strong>${model(m)}</strong>
+      <small>${t(machines[m][1])}</small></span>${icon('next',18)}`,'panel tile')).join('')||
+      `<p>${t('Aucune machine trouvée.')}</p>`;
+}
+function noteButton(m){
+  return btn('note:'+m,icon('edit',15)+escape(data.notes[m]||t('Mes réglages')),'note-action');
+}
+function machineDetail(m){
+  const recent=Object.keys(data.days).filter(k=>records(m,k).length).sort().reverse().slice(0,3);
+  const sessions=recent.map(k=>`<div class="row"><small class="cap">${label(k,{day:'numeric',month:'short'})}</small>
+    <span>${records(m,k).map(summary).join(' · ')}</span></div>`).join('');
+  show(model(m),`<div class="row"><p class="muted">${family(m)} · ${t(machines[m][1])}</p>
+    ${btn('favorite:'+m,icon('heart'),'square heart '+(favorite(m)?'selected':''),favorite(m)?t('Retirer des favoris'):t('Ajouter aux favoris'))}</div>${pic(m,'large')}
+    <div class="row machine-tools">${noteButton(m)}${btn('alternatives:'+m,t('Machine occupée ?'),'link')}</div>
+    ${sessions?btn('graph:'+m,icon('bars',16)+t('Progrès'),'link'):''}
+    ${sessions?'<strong>'+t('Dernières séances')+'</strong>'+sessions:''}
+    ${selected<=data.today?btn('open:'+m,icon('play',16)+(day().started?t('Utiliser cette machine'):t('Commencer ici')),'primary'):''}
+    ${program().includes(m)?btn('custom',t('Modifier la séance'),'secondary'):btn('add:'+m,t('Ajouter au programme'),'secondary')}
+    <p class="muted cap">${label(selected)}</p>`);
+}
+function options(values,selectedValue){
+  return values.map(p=>`<option value="${p}" ${p===selectedValue?'selected':''}>${t(p)}</option>`).join('');
+}
+const muscles=[...new Set(Object.values(machines).map(v=>v[1]))];
+function catalog(){
+  const ranges=[...new Set(Object.values(machines).map(v=>v[2]))];
+  return `<div class="welcome row"><div><h1>${t('Machines')}</h1><p class="muted">${Object.keys(machines).length} ${t('références')}</p></div>
+    ${btn('new',icon('plus',18)+t('Ajouter une machine'),'primary create')}</div>
+    <div class="filters"><label>${icon('search')}<input id="search" type="search" placeholder="${t('Rechercher une machine')}" aria-label="${t('Rechercher une machine')}"></label>
+    <div class="selectors">
+    <select aria-label="${t('Muscle')}" id="filter"><option value="">${t('Tous les muscles')}</option>${options(muscles,filter)}</select>
+    <select aria-label="${t('Gamme')}" id="range"><option value="">${t('Toutes les gammes')}</option>${options(ranges,range)}</select>
+    </div></div>
+    <div class="row context"><button class="heart" data-go="stars" aria-pressed="${starsOnly}">${icon('heart',17)}${t('Favoris')} (${data.favorites.length})</button>
+    ${btn('today',selected===data.today?t('Aujourd’hui'):label(selected,{day:'numeric',month:'short'})+' · '+t('Aujourd’hui'),'link')}</div>
+    <div class="grid" id="tiles">${tiles()}</div>`;
+}
+
+function newMachine(){
+  show(t('Nouvelle machine'),`<form id="new-machine">
+    <label>${t('Nom de la machine')}<input name="name" required maxlength="60" autocomplete="off"></label>
+    <label>${t('Muscle')}<select name="muscle">${options(muscles,filter)}</select></label>
+    <label class="picker">${icon('camera')}<span>${t('Choisir une photo')}</span>
+    <input type="file" name="photo" accept="image/*" required></label>
+    <img id="preview" alt="" hidden><p role="alert"></p>
+    <button class="primary" type="submit">${t('Enregistrer')}</button></form>`);
+  const form=$('#new-machine'),preview=$('#preview'),error=form.querySelector('[role=alert]');
+  let url;
+  form.photo.onchange=()=>{
+    if(url)URL.revokeObjectURL(url);
+    const file=form.photo.files[0];
+    if(!file)return;
+    url=URL.createObjectURL(file);
+    preview.src=url;
+    preview.hidden=false;
+    form.querySelector('.picker span').textContent=t('Changer la photo');
+  };
+  modal.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url)},{once:true});
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(busy)return;
+    const payload=new FormData(form);
+    const submit=form.querySelector('button');
+    busy=true;submit.disabled=true;
+    let sent=false;
+    try{
+      payload.set('photo',await resizePhoto(form.photo.files[0]),'machine.jpg');
+      sent=true;
+      const response=await fetch('/api/machines/',{method:'POST',headers:{'X-CSRFToken':$('#logout input').value},body:payload});
+      if([401,403].includes(response.status)){location.reload();return}
+      const result=await response.json();
+      if(!response.ok){error.textContent=t(result.error);return}
+      machines[result.key]=result.machine;remember();
+      filter=term='';starsOnly=false;range='Perso';
+      modal.close();render();machineDetail(result.key);
+    }catch{
+      error.textContent=sent?t('Connexion interrompue. Vérifie le journal avant de réessayer.'):t('Photo illisible.');
+    }finally{busy=false;submit.disabled=false}
+  };
+}
+
+function entries(m,k){
+  return records(m,k).map((e,i)=>`<div class="record"><span>${cardio(m)?(treadmill(m)?t('Tapis'):'Cardio'):t('Série')+' '+(i+1)}</span>
+    <b>${summary(e)}</b><small>${cardio(m)?e.speed+' km/h'+(treadmill(m)?' · '+e.slope+' %':''):t('Repos')+' '+e.rest+' s'}</small>
+    ${btn('delete:'+k+':'+e.id,icon('trash',16),'square',t('Supprimer la saisie')+' '+(i+1))}</div>`).join('');
+}
+function journal(){
+  const dates=Object.keys(data.days).filter(k=>day(k).entries.length||day(k).started||day(k).elapsed).sort().reverse();
+  return `<div class="welcome row"><div><h1>${t("Journal")}</h1><p class="muted">${dates.length} ${dates.length===1?t('journée d’entraînement'):t('journées d’entraînement')}</p></div>${btn('export',icon('download',16)+'CSV','secondary')}</div>
+    <div class="journal">${dates.map(k=>`<section class="panel">
+    <div class="row"><h2 class="cap">${label(k,{day:'numeric',month:'long',year:'numeric'})}</h2>${btn('date:'+k,shortTime(elapsed(day(k)))+icon('next',16),'link')}</div>
+    ${[...new Set(day(k).entries.map(e=>e.machine))].map(m=>`<div class="row entry">${pic(m)}<strong class="grow">${model(m)}</strong></div>${entries(m,k)}`).join('')}
+    </section>`).join('')||`<section class="panel empty">${icon('history',40)}<h2>${t("Ton journal est prêt")}</h2><p>${t("Retrouve ici tes séries et tes séances de tapis.")}</p>${btn('calendar',t('Voir mon programme'),'primary')}</section>`}</div>`;
+}
+
+function initDraft(){
+  const m=day().current,e=records(m).at(-1)||previous(m)?.entry;
+  draft={machine:m,kg:e?.kg??0,reps:e?.reps??10,rest:e?.rest??90,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:''};
+}
+const fields={
+  kg:['Poids (kg)',2.5,0,2000], reps:['Répétitions',1,1,999],rest:['Repos (s)',15,0,900],
+  speed:['Vitesse (km/h)',0.5,0,50],slope:['Pente (%)',0.5,-10,50],minutes:['Durée (min)',1,0.01,1440],km:['Distance (km)',0.1,0,500]
+};
+function field(k){
+  const [key,step,min,max]=fields[k],name=t(key);
+  return `<div class="field"><label for="${k}">${name}</label>${btn('less:'+k,icon('minus'),'square',t('Réduire')+' '+name)}
+    <input id="${k}" data-field="${k}" type="number" step="${['reps','rest'].includes(k)?1:'any'}" inputmode="${['reps','rest'].includes(k)?'numeric':'decimal'}" min="${min}" max="${max}" value="${draft[k]}" placeholder="Auto" ${k==='km'?'':'required'}>
+    ${btn('more:'+k,icon('plus'),'square',t('Augmenter')+' '+name)}</div>`;
+}
+const runningSeconds=()=>Math.max(0,Math.floor((currentTime()-day().treadmill)/1000));
+function workout(){
+  const d=day(),m=d.current,run=cardio(m),last=previous(m),n=records(m).length;
+  const order=program(), split=order.indexOf(m)+1;
+  const next=order.slice(split).concat(order.slice(0,split)).find(v=>v!==m && records(v).length<(cardio(v)?1:3));
+  return `<div class="work">
+    <div class="row workhead">${btn('calendar',icon('prev'),'square',t('Retour'))}<span class="flex">${icon('clock',18)}<b data-clock></b></span>${btn('finish',t('Terminer'),'link')}</div>
+    <div class="columns">
+      <section>${pic(m,'large')}<p class="eyebrow">${family(m)}</p><h1>${model(m)}</h1>
+      <p class="muted">${t(machines[m][1])} · ${label(selected)}</p>
+      ${last?`<div class="last">${icon('history',18)} ${t('Dernière fois')} · ${summary(last.entry)}</div>`:''}
+      <div class="row machine-tools">${noteButton(m)}${btn('alternatives:'+m,t('Machine occupée ?'),'link')}</div></section>
+      <section>
+      ${run?`<div class="row runbar">${d.treadmill?`<b id="runTime"></b>${btn('cancel',t('Annuler le chrono'),'link')}`:btn('run',icon('play',16)+(treadmill(m)?t('Chronométrer le tapis'):t('Chronométrer le cardio')),'secondary')} </div>`:''}
+      <div class="panel controls">${(run?['speed',...(treadmill(m)?['slope']:[]),...(!d.treadmill?['minutes']:[]),'km']:['kg','reps','rest']).map(field).join('')}</div>
+      ${run?`<p class="muted info">${t("Distance calculée selon la vitesse ou saisie depuis le tapis.")}</p>`:
+        `<div id="countdown" class="row" hidden><span>${t('Repos')} <b id="left"></b></span>${btn('extra','+15 s','link')}${btn('skip',t('Passer'),'link')}</div>`}
+      ${btn(run?'cardio':'set',icon('check')+(run?(treadmill(m)?t('Enregistrer le tapis'):t('Enregistrer le cardio')):t('Valider la série')+' '+(n+1)),'primary')}
+      <div class="row">${btn('machines',t('Toutes les machines'),'link')}${next?btn('open:'+next,t('Suivant')+' '+icon('arrow',16),'link'):''}</div>
+      ${n?`<div class="panel saved">${entries(m,selected)}</div>`:''}
+      </section>
+    </div>
+  </div>`;
+}
+function tick(){
+  const live=active();
+  if(!live)return;
+  document.querySelectorAll('[data-clock]').forEach(node=>node.textContent=duration(elapsed(day(live))));
+  if($('#runTime'))$('#runTime').textContent=duration(runningSeconds());
+  if($('#countdown')){
+    const left=Math.max(0,Math.ceil((day().restUntil-currentTime())/1000));
+    $('#countdown').hidden=!left;
+    $('#left').textContent=duration(left);
+  }
+}
+function go(next,scroll=true){page=next;render(scroll)}
+async function openMachine(m){
+  if(selected>data.today){
+    show(model(m),pic(m,'large')+`<p>${t(machines[m][1])} · ${label(selected)}</p>`+btn('custom',t('Modifier cette séance'),'primary'));
+    return;
+  }
+  if(active() && active()!==selected){
+    show(t('Séance en cours'),`<p class="cap">${label(active())}</p>${btn('resume',t('Reprendre la séance'),'primary')}`);return;
+  }
+  if(day().treadmill && m!==day().current){
+    notice(t('Enregistre ou annule le cardio avant de changer de machine.'));m=day().current;
+  }
+  if(await request('start',{machine:m})){initDraft();go('work')}
+}
+async function handle(action,a,b){
+  if(busy)return;
+  $('#notice').hidden=true;
+  if(action==='close'){modal.close();return}
+  if(action==='sync'){
+    if(modal.open)modal.close();
+    if(navigator.onLine)await reconnect();else notice(t('Connexion requise.'));
+    return;
+  }
+  if(action==='offline'){offlineSettings();return}
+  if(action==='enable-offline'){
+    if(pending.length)return;
+    if(offlineEnabled){clearCopy();offlineEnabled=false}
+    else{
+      if(!navigator.serviceWorker?.controller){notice(t('Actualise la page puis réessaie.'));return}
+      offlineEnabled=true;
+      remember();
+      if(!offlineEnabled)return;
+    }
+    modal.close();notice(t(offlineEnabled?'Hors ligne activé':'Copie supprimée.'));return;
+  }
+  if(action==='profile'){
+    show('Yessin',`<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
+  }
+  if(action in tabs){modal.close();go(action);return}
+  if(action==='coach'){coach();return}
+  if(action==='graph'){focusMachine=a;progressTab='lifts';modal.close();go('progress');return}
+  if(action==='progress-tab'){progressTab=a;render();return}
+  if(action==='export'){exportLog(data,machines);return}
+  if(action==='measure'){measure(a);return}
+  if(action==='delete-measure'){
+    show(t('Supprimer cette saisie ?'),btn('destroy-measure:'+a,t('Supprimer'),'danger')+btn('close',t('Annuler'),'secondary'));return;
+  }
+  if(action==='destroy-measure'){
+    const form=new FormData();form.set('date',a);form.set('delete','1');
+    await saveMeasurement(form);return;
+  }
+  if(action==='alternatives'){alternatives(a);return}
+  if(action==='swap'){
+    if(day().treadmill){notice(t('Enregistre ou annule le cardio avant de changer de machine.'));return}
+    const ids=program().includes(a)?program().map(m=>m===a?b:m):[...program(),b];
+    if(await request('custom',{machines:ids})){
+      modal.close();
+      if(page==='work')await openMachine(b);
+      else {go('calendar');notice(t('Programme mis à jour.'))}
+    }
+    return;
+  }
+  if(action==='date'||action==='today'){
+    selected=a||data.today;
+    go(page==='machines'?'machines':'calendar',page==='history');return;
+  }
+  if(action==='month'){
+    const dt=asDate(selected);dt.setDate(1);dt.setMonth(dt.getMonth()+Number(a));
+    selected=key(dt);render();return;
+  }
+  if(action==='plan'){planEditor();return}
+  if(action==='custom'){modal.close();customEditor();return}
+  if(action==='saveplan'||action==='savecustom'){
+    const plan=action==='saveplan';
+    const payload=plan?{plan:$('[name=plan]:checked').value,repeat:$('#repeat').checked}:
+      {machines:[...modal.querySelectorAll('input:checked')].map(e=>e.value)};
+    if(!plan&&!payload.machines.length){show(t('Aucun exercice'),`<p>${t('Prévoir une journée de repos ?')}</p>${btn('restday',t('Journée de repos'),'primary')}`);return}
+    if(await request(plan?'plan':'custom',payload)){modal.close();go('calendar',false);notice(t('Programme mis à jour.'))}
+    return;
+  }
+  if(action==='restday'){if(await request('plan',{plan:'rest'})){modal.close();go('calendar')}return}
+  if(action==='new'){newMachine();return}
+  if(action==='note'){
+    show(t('Mes réglages'),`<p>${model(a)}</p><textarea id="note-text" maxlength="240" aria-label="${t('Mes réglages')}" placeholder="${t('Siège, poignées, repères…')}"></textarea>${btn('save-note:'+a,t('Enregistrer'),'primary')}`);
+    $('#note-text').value=data.notes[a]||'';
+    return;
+  }
+  if(action==='save-note'){
+    if(await request('note',{machine:a,text:$('#note-text').value})){
+      if(page==='machines')machineDetail(a);
+      else {modal.close();render();notice(t('Réglages enregistrés.'))}
+    }
+    return;
+  }
+  if(action==='stars'){starsOnly=!starsOnly;render();return}
+  if(action==='favorite'){
+    if(await request('favorite',{machine:a,enabled:!data.favorites.includes(a)})){
+      render();machineDetail(a);
+    }
+    return;
+  }
+  if(action==='detail'){machineDetail(a);return}
+  if(action==='add'){
+    if(await request('custom',{machines:[...program(),a]})){
+      modal.close();go('calendar');notice(t('Machine ajoutée.'));
+    }
+    return;
+  }
+  if(action==='open'){modal.close();await openMachine(a);return}
+  if(action==='resume'){
+    modal.close();selected=active();initDraft();go('work');return;
+  }
+  if(action==='less'||action==='more'){
+    const [,step,min,max]=fields[a],input=$('#'+a);
+    input.value=Math.min(max,Math.max(min,Number((Number(input.value)+(action==='less'?-step:step)).toFixed(2))));
+    draft[a]=Number(input.value);return;
+  }
+  if(action==='set'||action==='cardio'){
+    if([...app.querySelectorAll('input')].some(e=>!e.reportValidity()))return;
+    const {kg,reps,rest,speed,slope,minutes,km}=draft;
+    const seconds=day().treadmill?runningSeconds():Math.round(minutes*60);
+    const payload=action==='set'?{kg,reps,rest,machine:day().current}:{speed,slope,seconds,km:km===''?speed*seconds/3600:km};
+    if(await request(action,payload)){
+      if(action==='cardio'){draft.km='';notice(t('Cardio enregistré.'))}
+      render();
+    }
+    return;
+  }
+  if(action==='extra'||action==='skip'){
+    const seconds=action==='skip'?0:Math.min(900,Math.ceil((day().restUntil-currentTime())/1000)+15);
+    if(await request('rest',{seconds}))tick();
+    return;
+  }
+  if(action==='run'||action==='cancel'){if(await request(action))render();return}
+  if(action==='delete'){
+    show(t('Supprimer cette saisie ?'),btn('remove:'+a+':'+b,t('Supprimer'),'danger')+btn('close',t('Annuler'),'secondary'));return;
+  }
+  if(action==='remove'){
+    if(await request('remove',{date:a,id:Number(b)})){modal.close();render()}
+    return;
+  }
+  if(action==='finish'){
+    if(day().treadmill){notice(t('Enregistre ou annule le cardio avant de terminer.'));return}
+    show(t('Terminer la séance ?'),`<p>${duration(elapsed(day()))} · ${plural(day().entries.length,'saisie')}</p>${btn('confirm',t('Terminer et voir le journal'),'primary')}${btn('close',t('Continuer'),'secondary')}`);return;
+  }
+  if(action==='confirm'&&await request('finish')){modal.close();go('history')}
+}
+document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-go]');
+  if(button)handle(...button.dataset.go.split(':'));
+});
+document.addEventListener('input',e=>{
+  const input=e.target;
+  if(input.dataset.field)draft[input.dataset.field]=input.value===''?'':Number(input.value);
+  if(input.id==='focus-machine'){focusMachine=input.value;render();return}
+  if(input.dataset.side!==undefined){
+    photoDates[Number(input.dataset.side)]=input.value;
+    photoDates.sort();render();return;
+  }
+  if(input.id==='search'){term=input.value;$('#tiles').innerHTML=tiles()}
+  if(input.id==='exercise-search'){
+    for(const choice of modal.querySelectorAll('.choices .choice')){
+      choice.hidden=!clean(choice.textContent).includes(clean(input.value.trim()));
+    }
+    $('.choices').scrollTop=0;
+  }
+  if(input.id==='range'){range=input.value;$('#tiles').innerHTML=tiles()}
+  if(input.id==='filter'){filter=input.value;$('#tiles').innerHTML=tiles()}
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  tick();
+  const paris=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date(currentTime()));
+  if(navigator.onLine&&pending.length)reconnect();
+  if(navigator.onLine&&paris!==data.today && !active() && !modal.open)location.reload();
+});
+document.addEventListener('error',event=>{
+  const img=event.target;
+  if(img instanceof HTMLImageElement && img.src.includes('machines/')){
+    img.removeAttribute('src');img.alt=img.alt||t('Machines');
+  }
+},true);
+settings(()=>{render()});
+$('#chevron').innerHTML=icon('down',15);
+if(active()){selected=active();page='work';initDraft()}
+render();
+setInterval(tick,500);
+startSync();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+function progress(){
+  const trained=[...new Set(Object.keys(data.days).sort().reverse().flatMap(k=>day(k).entries.map(e=>e.machine)))];
+  if(!trained.includes(focusMachine))focusMachine=trained[0];
+  const body=progressTab==='body';
+  const m=focusMachine;
+  let chart='';
+  if(m){
+    const isRun=cardio(m),unit=isRun?'km':'kg';
+    const points=seriesFor(data,m,isRun);
+    const record=points.reduce((best,p)=>p.value>best.value?p:best);
+    chart=`<select id="focus-machine" aria-label="${t('Machines')}">${trained.map(id=>`<option value="${id}" ${id===m?'selected':''}>${model(id)} · ${t(series(id))}</option>`).join('')}</select>
+      ${graph(points,unit,label,t(isRun?'Distance par jour':'Charge max par séance'))}
+      <div class="best row">${icon('trophy',26)}<div class="grow">${t('Record personnel')}<small>${label(record.date,{day:'numeric',month:'short',year:'numeric'})}</small></div><b>${record.value} ${unit}</b></div>`;
+  } else chart=`<div class="empty">${icon('bars',36)}<h2>${t('Prêt pour ton premier record ?')}</h2><p>${t('Valide une série pour commencer ta courbe.')}</p>${btn('calendar',t('Voir mon programme'),'primary')}</div>`;
+  return `<div class="welcome row"><h1>${t('Progrès')}</h1>${btn('export',icon('download',16)+'CSV','secondary','CSV')}</div>
+    <div class="switcher">${btn('progress-tab:lifts',t('Performances'),body?'':'chosen')}${btn('progress-tab:body',t('Poids & photos'),body?'chosen':'')}</div>
+    ${body?bodyProgress():`<div class="insights">
+    <section class="panel insight">${chart}</section>
+    <div><section class="panel insight"><h2>${t('Badges')}</h2><div class="badges">${badges(data.days)}</div></section>
+    ${stats()}</div></div>`}`;
+}
+function bodyProgress(){
+  const items=data.measurements||[];
+  const weights=items.filter(e=>e.kg!==null).map(e=>({date:e.date,value:e.kg}));
+  const pics=items.filter(e=>e.photo).map(e=>e.date);
+  if(photoDates.length!==2||!photoDates.every(k=>pics.includes(k)))photoDates=[pics[0],pics.at(-1)];
+  const compare=pics.length?photoDates.slice(0,Math.min(pics.length,2)).map((date,i)=>`<div>
+    <select aria-label="${t(i?'Après':'Avant')}" data-side="${i}">${pics.map(k=>`<option value="${k}" ${date===k?'selected':''}>${label(k,{day:'numeric',month:'short',year:'numeric'})}</option>`).join('')}</select>
+    <img alt="${date}" src="/measurements/${date}/"></div>`).join(''):`<p class="muted">${t('Ajoute deux photos datées pour les comparer.')}</p>`;
+  return `<div class="insights">
+    <section class="panel insight"><div class="row"><h2>${t('Mon poids')}</h2>${btn('measure:'+data.today,icon('plus',17)+t('Ajouter'),'link')}</div>
+    ${graph(weights,'kg',label,t('Dernier poids'))}
+    ${items.slice().reverse().map(e=>btn('measure:'+e.date,`<span class="grow">${label(e.date,{day:'numeric',month:'short',year:'numeric'})}</span>${e.photo?icon('camera',18):''} ${e.kg!==null?e.kg+' kg':''} ${icon('next',16)}`,'measurement')).join('')}</section>
+    <section class="panel insight"><h2>${t('Avant / après')}</h2><div class="compare">${compare}</div></section></div>`;
+}
+function measure(date){
+  const entry=data.measurements.find(e=>e.date===date);
+  show(t('Poids & photos'),`<form id="measure-form">
+    <label>${t('Date')}<input type="date" name="date" max="${data.today}" value="${date}" required></label>
+    <label>${t('Poids (kg)')}<input type="number" step=".01" inputmode="decimal" min=".01" max="999.99" name="kg" value="${entry?.kg??''}"></label>
+    <label class="picker">${icon('camera')}<span>${t(entry?.photo?'Changer la photo':'Choisir une photo')}</span><input type="file" name="photo" accept="image/*"></label>
+    ${entry?.photo?`<label class="choice"><input type="checkbox" name="remove_photo" value="1">${t('Retirer la photo')}</label>`:''}
+    <p role="alert"></p>
+    <button class="primary" type="submit">${t('Enregistrer')}</button>
+    ${entry?btn('delete-measure:'+date,t('Supprimer'),'danger'):''}
+    </form>`);
+  const form=$('#measure-form');
+  form.elements.date.onchange=e=>{if(e.target.value)measure(e.target.value)};
+  form.photo.onchange=()=>form.querySelector('.picker span').textContent=form.photo.files[0]?.name||t('Choisir une photo');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const payload=new FormData(form);
+    const file=form.photo.files[0];
+    payload.delete('photo');
+    if(file){
+      try{payload.set('photo',await resizePhoto(file),'progress.jpg')}
+      catch{form.querySelector('[role=alert]').textContent=t('Photo illisible.');return}
+    }
+    await saveMeasurement(payload);
+  };
+}
+async function resizePhoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const preview=new Image();
+    preview.src=url;
+    await preview.decode();
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,1000/Math.max(preview.naturalWidth,preview.naturalHeight));
+    canvas.width=Math.round(preview.naturalWidth*scale);
+    canvas.height=Math.round(preview.naturalHeight*scale);
+    canvas.getContext('2d').drawImage(preview,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.9));
+    if(!blob)throw new Error();
+    return blob;
+  }finally{URL.revokeObjectURL(url)}
+}
+async function saveMeasurement(payload){
+  if(busy)return;
+  busy=true;
+  try{
+    const res=await fetch('/api/measurements/',{method:'POST',headers:{'X-CSRFToken':$('#logout input').value},body:payload});
+    if([401,403].includes(res.status)){location.reload();return}
+    const result=await res.json();
+    if(!res.ok){
+      const error=modal.querySelector('[role=alert]');
+      if(error)error.textContent=t(result.error);else notice(t(result.error));
+      return;
+    }
+    data.measurements=result.measurements;
+    photoDates=[];
+    modal.close();render();
+  }catch{notice(t('Connexion requise.'))}finally{busy=false}
+}
+function coach(){
+  const now=asDate(data.today);
+  const monday=new Date(now);monday.setDate(now.getDate()-(now.getDay()+6)%7);
+  const labels=Array.from({length:7},(_,i)=>label(key(new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i)),{weekday:'long'}));
+  const recentGoal=Object.keys(data.goals).sort().reverse().find(k=>k<=data.today);
+  const choices={balanced:'Forme générale',muscle:'Musculation',endurance:'Endurance'};
+  const initial=data.goals[recentGoal]||'balanced';
+  show(t('Ma semaine'),`<p class="muted">${t('Choisis ton objectif et tes jours disponibles.')}</p>
+    <select id="goal" aria-label="${t('Objectif')}">${Object.entries(choices).map(([v,n])=>`<option value="${v}" ${v===initial?'selected':''}>${t(n)}</option>`).join('')}</select>
+    <div class="coach">${labels.map((n,i)=>{
+      const dt=new Date(monday);dt.setDate(dt.getDate()+i);
+      if(dt<now)dt.setDate(dt.getDate()+7);
+      return `<label class="choice"><input type="checkbox" value="${i}" ${group(key(dt))!=='rest'?'checked':''}><span class="grow cap">${n}</span><small></small></label>`;
+    }).join('')}</div>
+    <p class="muted">${t('Dès aujourd’hui. Les dates personnalisées sont conservées.')}</p>
+    ${btn('week',t('Appliquer la semaine'),'primary')}`);
+  const preview=()=>{
+    const checked=[...modal.querySelectorAll('input:checked')].map(e=>Number(e.value));
+    const week=suggestedWeek($('#goal').value,checked);
+    modal.querySelectorAll('.coach small').forEach((el,i)=>el.textContent=t(plans[week[i]][0]));
+    modal.querySelector('[data-go=week]').disabled=!checked.length;
+    return week;
+  };
+  preview();
+  modal.querySelectorAll('input,select').forEach(e=>e.onchange=preview);
+  modal.querySelector('[data-go=week]').onclick=async()=>{
+    if(await request('week',{week:preview(),goal:$('#goal').value,date:data.today})){
+      modal.close();selected=data.today;go('calendar');notice(t('Programme mis à jour.'));
+    }
+  };
+}
+function alternatives(m){
+  const normalize=id=>machines[id][0].toLowerCase().replace(/^iso-lateral /,'');
+  const score=id=>Number(favorite(id))*10 + Number(normalize(id)===normalize(m))*5
+    - Number(program().includes(id))*3 - Number(normalize(id).includes('bench')&&!normalize(m).includes('bench'));
+  const options=Object.keys(machines).filter(id=>id!==m&&machines[id][1]===machines[m][1])
+    .sort((a,b)=>score(b)-score(a));
+  show(t('Machine occupée ?'),`<p class="muted">${t('Même groupe musculaire')} · ${t(machines[m][1])}</p>
+    <div class="choices">${options.map(id=>btn('swap:'+m+':'+id,`${pic(id)}<span class="grow">${model(id)}<small>${t(series(id))}</small></span>${icon('next',16)}`,'exercise')).join('')||t('Aucune machine trouvée.')}</div>`);
+}
+
+
+}

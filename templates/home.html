@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block content %}
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="YFit, accueil"><em>Y</em>Fit</a>
+    <nav aria-label="Navigation principale"></nav>
+    <div class="tools">
+      <button class="square theme" type="button" data-go="theme"></button>
+      <select class="language" aria-label="Langue" id="language"><option value="fr">FR</option><option value="tn">TN</option><option value="en">EN</option></select>
+    <button class="profile" data-go="profile"><span class="avatar">Y</span> Yessin <span id="chevron"></span></button>
+    </div>
+  </div>
+</header>
+<button id="sync" data-go="sync" hidden></button>
+{% if offline %}<span hidden id="offline-shell"></span>{% endif %}
+<main id="app" class="wrap"></main>
+<dialog id="modal" aria-labelledby="modal-title"></dialog>
+<div id="notice" role="status" hidden></div>
+<form method="post" id="logout" action="/logout/" hidden>{% if offline %}<input type="hidden">{% else %}{% csrf_token %}{% endif %}</form>
+{{ config|json_script:"config" }}
+{{ data|json_script:"data" }}
+<noscript>Active JavaScript pour ouvrir YFit.</noscript>
+<script src="/static/app.js" type="module"></script>
+{% endblock %}

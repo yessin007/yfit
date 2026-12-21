@@ -1,0 +1,66 @@
+# YFit
+
+Carnet d’entraînement personnel pour le club de Bobigny Cœur de Ville. Django sert l’interface et enregistre le programme, les séries et les séances sur tapis dans PostgreSQL. Pas de connexion aux machines.
+
+## Utilisation locale
+
+Avec Python 3 et Docker Compose installés, lancer les commandes suivantes à la racine du dossier.
+
+```sh
+python3 setup_local.py
+docker compose up --build -d
+docker compose exec -T web python manage.py test
+```
+
+Ouvrir [YFit](http://127.0.0.1:8088/). Le script crée les secrets locaux dans `.env` au premier démarrage. Le serveur local n’exige aucun mot de passe et écoute uniquement sur l’adresse de boucle locale. Ne pas exposer ce mode sur Internet. La base du projet utilise le volume Docker `yfit_yfit_data`. Pour arrêter les services en conservant les données, utiliser `docker compose down`.
+
+## Personnalisation
+
+Le soleil et la lune permettent de changer de thème. Le menu FR, TN ou EN choisit le français, le tounsi en Arabizi ou l’anglais. Ces préférences restent sur l’appareil.
+
+Le catalogue intègre 216 références dont 28 de cardio. La recherche combine les mots du nom, de la gamme et du groupe musculaire. Un cœur sur la fiche place la machine dans les favoris. « Mes réglages » garde une note par appareil, par exemple la position du siège.
+
+« Ajouter une machine » ouvre un formulaire avec photo, nom et muscle. Choisir Cardio pour utiliser le chrono et la distance sur cette machine. Les photos personnelles sont redimensionnées, réencodées en WebP et conservées dans PostgreSQL. Les fiches ajoutées sont accessibles dans la gamme Perso. Les données, préférences de machine et photos appartiennent au seul compte YFit.
+
+## Plan, progression et export
+
+Dans le profil, « Ma semaine » affiche une proposition selon l’objectif et les jours cochés. On peut la vérifier avant de l’appliquer. La sélection démarre le jour même et laisse la priorité aux dates déjà personnalisées. Ce sont des modèles modifiables.
+
+« Machine occupée ? » affiche les appareils du même groupe musculaire, en privilégiant les favoris et les variantes du même nom. Choisir un remplacement modifie la séance de la date sélectionnée. L’historique des séries déjà faites est conservé.
+
+L’onglet Progrès montre les 15 dernières dates par machine et le meilleur résultat de tout le journal. Chaque point représente la charge maximale ou la distance cumulée de la journée. Les badges se calculent à partir des entrées réellement enregistrées. Le bouton CSV exporte les séries et les entrées cardio, sans les notes ni le suivi corporel.
+
+Dans « Poids & photos », on peut ajouter un poids, une photo ou les deux par date et comparer deux dates. Les photos sont redimensionnées et réencodées sur le serveur. Les originaux ne sont pas conservés. La base PostgreSQL contient les mesures et les photos. En mode local, toute personne qui utilise la session de l’ordinateur peut accéder à cette instance.
+
+## Pendant la séance
+
+- Le crayon sur la carte du jour change le groupe musculaire, pour cette date ou chaque semaine à compter de cette date. Une modification ponctuelle a priorité sur le cycle hebdomadaire.
+- Le bouton Modifier dans Au programme permet de choisir les machines du jour. Le calendrier affiche une coche après la première saisie. Les groupes et objectifs de départ sont des exemples modifiables.
+- La fiche d’une machine dans le catalogue montre la photo, les dernières séries et les actions pour l’ajouter ou démarrer. Les charges débutent à zéro et reprennent les dernières valeurs enregistrées.
+- Valider une série sauvegarde le poids et les répétitions puis lance le repos. Le compte à rebours continue à partir de l’heure de fin enregistrée. L’écran verrouillé ne déclenche pas d’alerte système.
+- Sur le tapis, choisir une durée ou lancer le chrono. Si la distance reste vide, YFit la calcule à vitesse constante. Terminer enregistre le temps écoulé. Plusieurs passages le même jour sont regroupés.
+- Les dates suivent le fuseau de Paris.
+
+## Saisie hors connexion
+
+Depuis Yessin, choisir « Hors ligne », puis « Activer sur cet appareil » en étant connecté. Cette option enregistre une copie locale du journal et du catalogue sur le navigateur de cet appareil. Cette copie est lisible sur le profil du navigateur. Les notes personnelles, les mesures corporelles et les photos personnelles en sont exclues. Les vignettes publiques déjà chargées restent en cache. Les fonctions hors ligne nécessitent HTTPS ou localhost.
+
+Le lancement, les séries, les temps de repos, le cardio et la fin de séance fonctionnent hors connexion. Garder YFit ouvert ou le rouvrir au retour du réseau pour synchroniser. La bannière affiche les actions en attente. Un appui relance la synchronisation. Chaque action possède un identifiant unique pour éviter de répéter une saisie si une réponse se perd. Attendre la fin de la synchronisation avant de changer d’appareil ou de vider les données du navigateur. Éviter les modifications simultanées depuis plusieurs onglets ou appareils.
+
+Le programme, les réglages, les favoris, les photos et le suivi corporel nécessitent une connexion pour être modifiés. On peut désactiver la copie depuis le profil une fois la synchronisation terminée.
+
+## Hébergement privé avec Render Free et Neon Free
+
+Le [Blueprint](render.yaml) utilise uniquement un service web Docker Render Free à Francfort. PostgreSQL est hébergé séparément chez Neon. La configuration locale Docker reste indépendante.
+
+1. Dans [Neon](https://console.neon.tech/), créer un projet dédié à YFit dans une organisation Free, de préférence en Europe à Francfort. Choisir PostgreSQL 17 et garder la base par défaut du projet. Dans Connect, prendre la chaîne de connexion PostgreSQL directe avec SSL. Les migrations et le serveur utilisent cette même chaîne.
+2. Dans [Render](https://dashboard.render.com/), créer un Blueprint à partir de la branche `main` de `yessin007/yfit`. Autoriser Render à lire ce dépôt privé et vérifier que le seul service proposé est un Web Service Free.
+3. Dans les champs secrets Render, renseigner `DATABASE_URL` avec la chaîne complète de Neon et `YFIT_PASSWORD` avec un mot de passe unique de 12 caractères ou plus. La clé `DJANGO_SECRET_KEY` est générée par le Blueprint. Ne jamais copier ces trois valeurs dans Git. Laisser `YFIT_LOCAL` désactivé.
+4. Le démarrage applique les migrations et synchronise le compte unique Yessin. Vérifier la réponse de `/health/` puis se connecter pour confirmer que le journal est accessible. Les sondes de disponibilité ne sollicitent pas Neon. Aucun transfert des données locales n’est effectué.
+5. Ouvrir l’URL HTTPS du service dans Safari sur iPhone, puis choisir Partager, Sur l’écran d’accueil et Ouvrir comme app web.
+
+Après une période d’inactivité, le premier démarrage peut être plus lent. Consulter les limites actuelles de [Render Free](https://render.com/docs/free) et de [Neon Free](https://neon.com/pricing). Les photos personnelles utilisent l’espace de stockage PostgreSQL.
+
+## Images et polices
+
+Le catalogue contient 135 références Technogym, 77 Hammer Strength et 4 Life Fitness. Les références du club restent à vérifier sur place. Les visuels de démonstration sont issus des catalogues [Pedan](https://www.pedan.dk/product-line/selection/) et [Life Fitness](https://www.lifefitness.com/en-us/catalog/strength-training/plate-loaded), de [Northern Fitness](https://www.northernfitness.ca/cdn/shop/files/excite-live-run-color-versions-meteor-black.jpg?v=1762441212) et d’[Unsplash](https://images.unsplash.com/photo-1645364630310-aca018b495cc). Avant publication, valider les droits de réutilisation ou remplacer les images par des photos personnelles. Les photos WebP sont dans `static/machines/` et leurs identifiants dans `training/catalog.py` et `training/equipment.json`. Ce dernier répertorie les pages sources des références ajoutées. Voir [la liste des améliorations](TODO.md). Les polices DM Sans et Barlow Condensed sont fournies avec leurs licences dans `static/fonts/`.

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<form class="login panel" method="post">
+  {% csrf_token %}
+  <div class="brand"><em>Y</em>Fit</div>
+  <h1>Ahla, Yessin !</h1>
+  <label><span id="password-label">Mot de passe</span><input type="password" name="password" required autocomplete="current-password"></label>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <button id="submit" class="primary">Se connecter</button>
+  <div class="tools"><button type="button" class="theme square" data-go="theme"></button><select id="language" aria-label="Langue"><option value="fr">Français</option><option value="tn">Tounsi</option><option value="en">English</option></select></div>
+</form>
+<script type="module" src="/static/login.js"></script>
+{% endblock %}
