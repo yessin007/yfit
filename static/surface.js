@@ -5,8 +5,8 @@ export function athleteSurface(material){
   material.onBeforeCompile=shader=>{
     shader.uniforms.area=area;
     shader.uniforms.side=side;
-    shader.vertexShader='varying vec3 rest;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nrest = position;');
+    shader.vertexShader='attribute vec3 bindPoint; varying vec3 rest;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nrest = bindPoint;');
     shader.fragmentShader=`
       varying vec3 rest;
       uniform float area,side;
@@ -27,10 +27,10 @@ export function athleteSurface(material){
       float pec=band(chestLine,.547-.08*x,.019,y)*front*torso*rise(.001,.016,x);
       float stomach=band(.093,.37,.025,y)*torso*front;
       float absMask=stomach*(1.-rise(.071,.087,x));
-      float delt=band(-.065,.128-.45*abs(z),.026,arm)*rise(.145,.195,x)*rise(.405,.481,y);
-      float armBulge=band(.097,.255,.03,arm)*rise(.174,.237,x);
+      float delt=band(-.065,.158-1.08*abs(z),.022,arm)*rise(.151,.181,x+.27*(y-.5))*rise(.405,.481,y);
+      float armBulge=band(.148-.86*abs(z),.255,.03,arm)*rise(.174,.237,x);
       float legAxis=x-.116+.10*y;
-      float leg=band(-.433,-.13,.033,y);
+      float leg=band(-.433,-.114,.033,y);
       float thigh=rise(-.012,.042,z);
       float inner=1.-rise(-.062,-.023,legAxis);
       float hot=0.;
@@ -51,30 +51,86 @@ export function athleteSurface(material){
       if(side*rest.x<0.)hot=0.;
 
       vec3 base=diffuseColor.rgb;
-      float abRow=(y-.12+.07*x+1.6*x*x+.004*sin(y*30.))*52.;
-      float abCuts=pow(.5+.5*cos(abRow*2.),5.);
-      float cleavage=ridge(x,.006);
-      float grooves=stomach*(absMask*.37*abCuts+.27*ridge(x-.074-.009*sin(y*55.),.008));
-      grooves+=front*torso*(.42*ridge(y-chestLine,.007)+.42*cleavage*band(.12,.54,.04,y));
-      grooves+=back*torso*band(.16,.555,.025,y)*.56*ridge(x,.008);
-      grooves+=leg*thigh*.32*ridge(legAxis-.027+.023*sin(y*13.),.006);
-      grooves+=armBulge*.45*ridge(z-.002,.008);
-      float tone=(1.-min(.76,grooves))*(1.+absMask*.105*sin(2.*abRow));
-      tone*=1.-.24*delt*ridge(arm-.109,.012);
-      tone*=1.-.1*pec*ridge(y-.5+.21*x,.008);
-      tone*=1.-.16*armBulge*ridge(z-.054+.087*arm,.005);
-      tone*=1.-.17*leg*ridge(legAxis+.026+.031*sin(y*10.),.007);
-      tone*=1.-.14*ridge(x-.16,.008)*band(-.745,-.535,.06,y);
-      float fibers=sin(850.*(y+.11*x+.022*sin(20.*x)))*sin(523.*(x+.5*z));
-      tone*=1.+.045*fibers*max(hot,stomach);
-      tone*=1.-.15*stomach*rise(.071,.109,x)*pow(.5+.5*cos((y-x*.72)*119.),4.);
-      tone*=1.-.22*back*torso*band(.24,.50,.044,y)*ridge(x-.087-.038*sin(y*14.),.01);
+      // Millimetre-scale relief in bind space. Shape each muscle along its
+      // own axis so light travels across the fibres when the camera turns.
+      float relief=0.,seams=0.,tendon=0.,fibres=0.;
+      float mid=ridge(x,.006);
+      float sternum=front*torso*band(.116,.55,.026,y)*mid;
+      float chestEdge=front*torso*ridge(y-chestLine,.008);
+      float fan=(y-.49+.024*sin(17.*x))/(1.28-3.1*min(x,.21));
+      float ribs=stomach*band(.071,.151,.014,x)*rise(.14,.28,y);
+      float serratus=.5+.5*cos(132.*(y-.67*x+1.36*x*x));
+      float rectus=stomach*(1.-rise(.058,.083,x));
+      float row=(y-.12+.08*x+1.4*x*x+.004*sin(y*30.))*52.;
+      float cuts=pow(.5+.5*cos(2.*row),5.);
+      float border=stomach*ridge(x-.071-.005*sin(2.*row),.007);
+      relief+=.012*pec*ridge(y-chestLine-.055,.075)*ridge(x-.094,.098);
+      relief+=.006*rectus*sin(row)*sin(row)*ridge(x-.037,.034);
+      relief+=.005*ribs*serratus;
+      seams+=sternum+chestEdge+.74*rectus*cuts+.68*border+.54*ribs*pow(1.-serratus,3.);
+      tendon+=1.46*sternum+.89*rectus*cuts+.59*border;
+      float clavicle=pec*ridge(fan+.019,.009);
+      relief+=.004*clavicle;
+      seams+=.38*pec*ridge(fan+.034,.008);
+      fibres+=pec*sin(920.*fan+sin(320.*fan));
+      float collar=front*band(.532,.644,.023,y)*ridge(x-.023-.38*(y-.55),.008);
+      relief+=.004*collar;
+      tendon+=.6*collar;
+
+      // Shoulder cap, upper arm and wrist extensors.
+      float split=arm-.158+1.08*abs(z);
+      float upper=rise(.188,.244,x)*band(.025,.267,.029,arm);
+      float bicep=armBulge*rise(.002,.047,z);
+      float tricep=armBulge*(1.-rise(-.05,.002,z));
+      float channels=ridge(abs(z)-.032-.18*(.1-arm),.007);
+      relief+=.009*ridge(arm-.034,.071)*rise(.162,.233,x)+.009*(bicep+tricep)*ridge(arm-.175,.062);
+      seams+=upper*(.52*ridge(split,.012)+.75*ridge(z-.004,.009))+.69*delt*channels;
+      fibres+=delt*sin(650.*z/(1.32-3.*min(.14,arm)))+armBulge*sin(767.*z+arm*29.);
+      float fore=band(.298,.529,.03,arm)*rise(.318,.386,x)*(1.-rise(.163,.221,z));
+      float across=.742*(x-.377)+.67*(y-.305);
+      float strand=across+.025*sin(13.*(arm-.32));
+      float cords=.5+.5*cos(191.*strand);
+      relief+=fore*(.003*cords+.004*ridge(strand-.034,.027));
+      tendon+=fore*rise(.36,.49,arm)*pow(cords,2.);
+      seams+=fore*.56*pow(1.-cords,3.);
+      fibres+=fore*sin(733.*strand);
+
+      // Spinal groove, trapezius, scapula and sweeping latissimus.
+      float dorsal=back*torso*band(.127,.587,.036,y);
+      float trap=ridge(x-.025-.42*(y-.337),.051);
+      float lat=x-.016-.68*(y-.22);
+      float blade=rise(.037,.095,x)*ridge(y-.397-.53*x+.034*sin(19.*x),.015);
+      relief+=dorsal*(.014*trap+.012*ridge(lat-.043,.065)+.006*ridge(x-.042,.026));
+      seams+=dorsal*(ridge(x,.009)+.59*ridge(lat,.014)+.49*blade);
+      fibres+=dorsal*sin(608.*(x-.43*y));
+
+      // Taper the outer and inner vasti toward the kneecap. Separate
+      // the hamstrings and the two calf heads above the Achilles tendon.
+      float quad=leg*thigh;
+      float sweep=legAxis-.009-.021*sin(13.*(y+.4));
+      float width=.012+.019*ridge(y+.234,.139);
+      float patella=ridge(y+.465,.049)*ridge(legAxis,.041)*thigh;
+      float calf=band(-.84,-.51,.055,y);
+      float shin=legAxis+.012+.016*sin(14.*y);
+      float heads=ridge(y+.626-.46*legAxis,.095);
+      relief+=quad*(.012*ridge(sweep,width)+.009*ridge(sweep+.057,.029)*ridge(y+.366,.076));
+      seams+=quad*.88*ridge(abs(sweep)-width,.008);
+      seams+=leg*(1.-thigh)*.87*ridge(legAxis+.023*sin(y*12.),.009);
+      relief+=calf*(.011*heads*ridge(abs(shin)-.029,.025)+.005*thigh*ridge(shin,.012));
+      seams+=calf*(.7*heads*ridge(shin,.009)+.56*ridge(shin-.031,.009));
+      tendon+=.85*patella+calf*(.66*thigh*ridge(shin,.013)+.79*back*ridge(legAxis,.018));
+      fibres+=leg*sin(692.*sweep)+calf*sin(703.*shin);
+      float exposed=max(rise(.106,.13,y),1.-rise(-.168,-.138,y));
+      relief=exposed*(relief-.0042*seams+.0015*tendon);
+      float tone=1.-.44*min(seams,1.)+.66*tendon;
+      tone+=.046*fibres*(1.-rise(.003,.008,max(fwidth(rest.y),fwidth(rest.x))));
+      tone=mix(1.,tone,exposed);
       if(x>.29&&area!=9.)hot*=1.-rise(.15,.193,z);
       if(area==5.)hot*=rise(.1,.17,y);
-      if(y<.108 && y>-.192+.061*x && x<.29){
+      if(y<.108 && y>-.145+.061*x && x<.29){
         base=vec3(.017,.019,.025);
         if(y>.076)base*=.48;
-        if(abs(y-.082)<.002||abs(y+.18-.061*x)<.003)base*=3.;
+        if(abs(y-.082)<.002||abs(y+.135-.061*x)<.003)base*=3.;
         if(y>.085&&x<.022&&z>.045)base=vec3(.85,.58,.02);
       }
       if(y>.655&&x<.114){
@@ -86,7 +142,15 @@ export function athleteSurface(material){
         base=y< -1.022?vec3(.16,.18,.2):vec3(.027,.032,.039);
         if(z>.042&&z<.115&&y>-.98&&abs(x-.212)<.03)base*=2.6;
       }
-      diffuseColor.rgb=mix(base,vec3(.91,.077,.034),clamp(hot,0.,1.))*tone;
+      diffuseColor.rgb=mix(base,vec3(.86,.108,.059),clamp(hot,0.,1.))*tone;
+      `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      // Surface gradient in view space, independent of UVs and skinning.
+      vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+      vec3 rx=cross(dy,normal),ry=cross(normal,dx);
+      float determinantXY=dot(dx,rx);
+      vec3 slope=(rx*dFdx(relief)+ry*dFdy(relief))*sign(determinantXY);
+      normal=normalize(normal-slope/max(abs(determinantXY),1.e-9));
       `);
   };
   return (key,limb)=>{area.value=key;side.value=limb};

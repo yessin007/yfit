@@ -27,8 +27,8 @@ function material(color){
 }
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,18);
 const updateAthlete=await buildRig(scene);
-scene.add(new T.HemisphereLight(0xfffcfa,0xb7bed4,.64));
-for(const [x,y,z,power,color] of [[3,5,4,2.25,0xfff8ef],[-4,3,-4,2.6,0xc8d7e6],[-1,4,2,.48,0xffffff]]){
+scene.add(new T.HemisphereLight(0xfffcfa,0xc6ccda,.48));
+for(const [x,y,z,power,color] of [[3,5,3,2.46,0xfffdfb],[-4,3,-4,2.6,0xc8d7e6],[-4,1,2,.76,0xffffff]]){
   const sun=new T.DirectionalLight(color,power);
   sun.position.set(x,y,z);scene.add(sun);
 }

@@ -26,6 +26,34 @@ function segment(a,b,from,to){
   return rotateAt(a,from,rot.multiply(scale));
 }
 
+// Add volume before skinning. Keep the original bind coordinates for
+// anatomical shading, and fade out before elbows, knees and grips.
+function sculpt(geo){
+  const {position,normal}=geo.attributes;
+  geo.setAttribute('bindPoint',position.clone());
+  const bell=(d,width)=>Math.exp(-((d/width)**2));
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i);
+    const arm=.67*x-.742*(y-.52)-.134;
+    const axis=x-.116+.10*y;
+    let depth=0;
+    if(y>.1){
+      depth+=.016*bell(x-.103,.074)*bell(y-.442,.065)*bell(z-.12,.071);
+      depth+=.022*bell(x-.248,.063)*bell(y-.516,.073);
+      depth+=.018*bell(arm-.165,.077)*bell(x-.305,.086)*bell(Math.abs(z)-.056,.058);
+      depth+=.011*bell(arm-.366,.078)*bell(x-.434,.085);
+      depth+=.009*bell(x-.128,.06)*bell(y-.356,.111)*bell(z+.089,.064);
+    }else{
+      depth+=.016*bell(y+.272,.138)*bell(axis,.114);
+      depth+=.009*bell(y+.364,.059)*bell(axis+.04,.035)*bell(z-.052,.061);
+      depth+=.014*bell(y+.628,.097)*bell(axis,.076);
+    }
+    position.setXYZ(i,position.getX(i)+normal.getX(i)*depth,
+      y+normal.getY(i)*depth,z+normal.getZ(i)*depth);
+  }
+  geo.computeVertexNormals();
+}
+
 export async function buildRig(scene){
   const res=await fetch('/static/athlete.bin');
   if(!res.ok)throw Error('Missing athlete');
@@ -50,7 +78,8 @@ export async function buildRig(scene){
   geo.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
   geo.setIndex(new T.BufferAttribute(new Uint16Array(bytes,offset+offset%2,indices),1));
   geo.computeVertexNormals();
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:.06});
+  sculpt(geo);
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.49,metalness:.06});
   const highlight=athleteSurface(mat);
   const body=new T.SkinnedMesh(geo,mat);
   const bones=Array.from({length:13},()=>{
