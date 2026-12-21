@@ -1,3 +1,4 @@
+import {defaultRest,restTimer,prepareRestSound,signalRest} from './rest.js';
 import {report,profileCard,shiftMonth,followUp} from './body.js';
 import {demonstration} from './exercise-view.js';
 import {musclePicker} from './anatomy.js';
@@ -413,7 +414,7 @@ function logEditor(k,id){
       timeFields(e.seconds??600)+logField('km','Distance (km)',e.km??0,0,500,true)+
       logField('speed','Vitesse (km/h)',e.speed??0,0,50,true)+logField('slope','Pente (%)',e.slope??0,-10,50,true):
       logField('kg','Poids (kg)',e.kg??0,0,2000,true)+logField('reps','Répétitions',e.reps??10,1,999)+
-      logField('rest','Repos (s)',e.rest??90,0,900);
+      logField('rest','Repos (s)',e.rest??defaultRest,0,900);
   }
   fields.machine.onchange=refresh;
   refresh();
@@ -475,7 +476,7 @@ function journal(){
 
 function initDraft(){
   const m=day().current,e=records(m).at(-1)||previous(m)?.entry;
-  draft={machine:m,kg:e?.kg??0,reps:e?.reps??10,rest:e?.rest??90,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:''};
+  draft={machine:m,kg:e?.kg??0,reps:e?.reps??10,rest:records(m).at(-1)?.rest??defaultRest,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:''};
 }
 const fields={
   kg:['Poids (kg)',2.5,0,2000], reps:['Répétitions',1,1,999],rest:['Repos (s)',15,0,900],
@@ -533,8 +534,13 @@ function workout(){
     ${exerciseHistory(m)}
   </div>`;
 }
+const checkRest=restTimer(()=>{
+  if(!modal.open)notice(t('Repos terminé !'));
+  signalRest();
+});
 function tick(){
   const live=active();
+  if(!document.hidden)checkRest(live?day(live).restUntil:null,currentTime());
   if(!live)return;
   document.querySelectorAll('[data-clock]').forEach(node=>node.textContent=duration(elapsed(day(live))));
   if($('#runTime'))$('#runTime').textContent=duration(runningSeconds());
@@ -583,7 +589,7 @@ function preview(id){
   show(t(name),backTo('library:'+g,familyName(g))+`<div class="workout-sheet">
     <small>${t('Muscles ciblés')}</small><strong>${muscles.join(' · ')}</strong>
     <details><summary>${t(names.warm)} · ${routineInfo(warm).duration}</summary>${steps(warm)}</details>
-    <h3>${ids?plural(ids.length,'exercice')+' · '+t('Repos')+' 90 s':t('Sans machine')+' · '+routineInfo(id).duration}</h3>
+    <h3>${ids?plural(ids.length,'exercice')+' · '+t('Repos')+' '+defaultRest+' s':t('Sans machine')+' · '+routineInfo(id).duration}</h3>
     ${list}
     ${ids&&!blocked?'<p class="muted">'+t('Le programme choisi remplace la liste prévue pour cette date. Tes séries sont conservées.')+'</p>':''}
     ${actions}</div>`);
@@ -772,6 +778,7 @@ async function handle(action,a,b){
     if(action==='set')readWeight($('#kg'));
     if([...app.querySelectorAll('input')].some(e=>!e.reportValidity()))return;
     const {kg,reps,rest,speed,slope,minutes,km}=draft;
+    if(action==='set'&&rest>0)prepareRestSound();
     const seconds=day().treadmill?runningSeconds():Math.round(minutes*60);
     const payload=action==='set'?{kg,reps,rest,machine:day().current}:{speed,slope,seconds,km:km===''?speed*seconds/3600:km};
     if(await request(action,payload)){
@@ -781,6 +788,7 @@ async function handle(action,a,b){
     return;
   }
   if(action==='extra'||action==='skip'){
+    if(action==='extra')prepareRestSound();
     const seconds=action==='skip'?0:Math.min(900,Math.ceil((day().restUntil-currentTime())/1000)+15);
     if(await request('rest',{seconds}))tick();
     return;
