@@ -1,3 +1,5 @@
+import {musclePicker} from './anatomy.js';
+import {routinePicker,runRoutine,names} from './routines.js';
 import {badges,graph,seriesFor,exportLog,suggestedWeek} from './progress.js';
 import {t,language,dateLabel,settings} from './i18n.js';
 import {icon} from './icons.js';
@@ -22,7 +24,7 @@ let offset=cached?0:data.now-Date.now();
 if(cached)data.today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
 let selected=data.today;
 let focusMachine='',progressTab='lifts',photoDates=[];
-let page = 'calendar', busy = false, filter = '', term = '', draft, noticeTimeout;
+let page = 'calendar', busy = false, filter = [], term = '', draft, noticeTimeout;
 const currentTime = () => Date.now()+offset;
 const pad = n => String(n).padStart(2,'0');
 const key = dt => `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
@@ -31,6 +33,9 @@ const label = (k,options={weekday:'long',day:'numeric',month:'long'}) => dateLab
 const day = (k=selected) => data.days[k] || {entries:[],elapsed:0};
 const active = () => Object.keys(data.days).find(k=>day(k).started);
 const elapsed = d => d.elapsed+(d.started?Math.max(0,Math.floor((currentTime()-d.started)/1000)):0);
+const routines = k=>day(k).routines||[];
+const loggedDay = k=>day(k).entries.length||routines(k).length;
+const totalTime = k=>elapsed(day(k))+routines(k).reduce((sum,r)=>sum+r.seconds,0);
 const duration = n => (n>=3600?pad(Math.floor(n/3600))+':':'')+pad(Math.floor(n/60)%60)+':'+pad(n%60);
 const shortTime = n => n<60?n+' s':(n>=3600?Math.floor(n/3600)+' h ':'')+Math.floor(n/60)%60+' min';
 const group = k => {
@@ -181,7 +186,7 @@ function month(){
   let cells=({fr:['L','M','M','J','V','S','D'],en:['M','T','W','T','F','S','S'],tn:['Th','Tl','Ar','Kh','J','S','A']})[language()].map(n=>`<span>${n}</span>`).join('');
   cells+='<div></div>'.repeat((first.getDay()+6)%7);
   for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
-    const k=key(new Date(y,m,n)),p=group(k),logged=day(k).entries.length;
+    const k=key(new Date(y,m,n)),p=group(k),logged=loggedDay(k);
     cells+=`<button data-go="date:${k}" aria-pressed="${k===selected}" aria-label="${label(k)}, ${t(plans[p][0])}${logged?', '+t('activité enregistrée'):''}" class="${k===data.today?'today':''}">
     <span>${n}${logged?icon('check',12):dot(p)}</span></button>`;
   }
@@ -195,9 +200,9 @@ function month(){
 function stats(){
   const first=asDate(selected);first.setDate(first.getDate()-(first.getDay()+6)%7);
   const dates=Array.from({length:7},(_,i)=>key(new Date(first.getFullYear(),first.getMonth(),first.getDate()+i)));
-  const done=dates.filter(d=>day(d).entries.length),goal=dates.filter(d=>group(d)!=='rest'||day(d).machines).length;
+  const done=dates.filter(loggedDay),goal=dates.filter(d=>group(d)!=='rest'||day(d).machines).length;
   const sets=dates.flatMap(k=>day(k).entries).filter(e=>!cardio(e.machine)).length;
-  const seconds=dates.reduce((s,k)=>s+elapsed(day(k)),0);
+  const seconds=dates.reduce((s,k)=>s+totalTime(k),0);
   return `<section class="panel stats">
     <div class="row"><h2>${dates.includes(data.today)?t('Cette semaine'):t('Semaine du')+' '+label(dates[0],{day:'numeric',month:'short'})}</h2>${btn('progress',icon('bars'),'link',t('Progrès'))}</div>
     <div class="numbers"><div><b>${done.length}<small> / ${goal}</small></b>${t("Séances")}</div><div><b>${sets}</b>${t("Séries")}</div><div><b>${Math.floor(seconds/60)}<small> min</small></b>${t("Durée")}</div></div>
@@ -235,6 +240,7 @@ function dashboard(){
     ${month()}
     <section class="program">
       <div class="row"><h2>${t("Au programme")}</h2>${btn('custom',icon('edit',16)+t('Modifier'),'link')}</div>
+      ${!future&&!active()?btn('stretch',icon('clock',18)+t('Stretching')+' · 1:20 / 3:00','secondary stretch-launch'):''}
       <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t("Aucun exercice prévu. Profite de ta journée de repos.")}</p>`}</div>
       <div class="row actions">${btn('plan',t('Groupes musculaires'),'link change')}${btn('coach',icon('calendar',16)+t('Ma semaine'),'link')}</div>
     </section>
@@ -259,15 +265,18 @@ function customEditor(){
 let range='', starsOnly=false;
 const favorite = m=>data.favorites.includes(m);
 const clean = s=>s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'');
-function tiles(){
+function matches(parts){
   const words=clean(term.trim()).split(/\s+/);
   const items=Object.keys(machines).filter(m=>{
     const [name,part,seriesName]=machines[m];
-    if((starsOnly&&!favorite(m))||(filter&&part!==filter)||(range&&seriesName!==range))return false;
+    if((starsOnly&&!favorite(m))||(parts.length&&!parts.includes(part))||(range&&seriesName!==range))return false;
     const search=clean([name,part,t(part),model(m),family(m)].join(' '));
     return words.every(w=>search.includes(w));
   }).sort((a,b)=>Number(favorite(b))-Number(favorite(a)));
-  return items.map(m=>btn('detail:'+m,`${pic(m,'product')}
+  return items;
+}
+function tiles(){
+  return matches(filter).map(m=>btn('detail:'+m,`${pic(m,'product')}
       ${favorite(m)?`<i class="liked">${icon('heart',17)}</i>`:''}
       <span><small class="series">${t(series(m))}</small><strong>${model(m)}</strong>
       <small>${t(machines[m][1])}</small></span>${icon('next',18)}`,'panel tile')).join('')||
@@ -299,7 +308,7 @@ function catalog(){
     ${btn('new',icon('plus',18)+t('Ajouter une machine'),'primary create')}</div>
     <div class="filters"><label>${icon('search')}<input id="search" type="search" placeholder="${t('Rechercher une machine')}" aria-label="${t('Rechercher une machine')}"></label>
     <div class="selectors">
-    <select aria-label="${t('Muscle')}" id="filter"><option value="">${t('Tous les muscles')}</option>${options(muscles,filter)}</select>
+    <button id="filter" data-go="body-map" class="${filter.length?'filtered':''}">${icon('machines',16)}<span>${filter.length?t(filter[0])+(filter.length>1?' +'+(filter.length-1):''):t('Tous les muscles')}</span>${icon('down',16)}</button>
     <select aria-label="${t('Gamme')}" id="range"><option value="">${t('Toutes les gammes')}</option>${options(ranges,range)}</select>
     </div></div>
     <div class="row context"><button class="heart" data-go="stars" aria-pressed="${starsOnly}">${icon('heart',17)}${t('Favoris')} (${data.favorites.length})</button>
@@ -310,7 +319,7 @@ function catalog(){
 function newMachine(){
   show(t('Nouvelle machine'),`<form id="new-machine">
     <label>${t('Nom de la machine')}<input name="name" required maxlength="60" autocomplete="off"></label>
-    <label>${t('Muscle')}<select name="muscle">${options(muscles,filter)}</select></label>
+    <label>${t('Muscle')}<select name="muscle">${options(muscles,filter[0])}</select></label>
     <label class="picker">${icon('camera')}<span>${t('Choisir une photo')}</span>
     <input type="file" name="photo" accept="image/*" required></label>
     <img id="preview" alt="" hidden><p role="alert"></p>
@@ -342,7 +351,7 @@ function newMachine(){
       const result=await response.json();
       if(!response.ok){error.textContent=t(result.error);return}
       machines[result.key]=result.machine;remember();
-      filter=term='';starsOnly=false;range='Perso';
+      filter=[];term='';starsOnly=false;range='Perso';
       modal.close();render();machineDetail(result.key);
     }catch{
       error.textContent=sent?t('Connexion interrompue. Vérifie le journal avant de réessayer.'):t('Photo illisible.');
@@ -395,6 +404,7 @@ function sessionEditor(k){
   const d=day(k);
   show(label(k),`${dot(group(k))} ${t(plans[group(k)][0])}
     ${d.started?`<p>${t('Séance en cours')}</p>`:`<form class="log-form">
+      ${routines(k).length?`<small>${t('Durée hors échauffement et stretching')}</small>`:''}
       <div class="log-fields">${timeFields(d.elapsed)}</div>
       <button class="primary" type="submit">${t('Modifier la durée')}</button></form>`}
     ${btn('log-plan:'+k,icon('calendar')+t('Modifier le programme'),'secondary')}
@@ -415,13 +425,15 @@ function entries(m,k){
     ${btn('delete:'+k+':'+e.id,icon('trash',16),'square',t('Supprimer la saisie')+' '+(i+1))}</div>`).join('');
 }
 function journal(){
-  const dates=Object.keys(data.days).filter(k=>day(k).entries.length||day(k).started||day(k).elapsed).sort().reverse();
+  const dates=Object.keys(data.days).filter(k=>loggedDay(k)||day(k).started||day(k).elapsed).sort().reverse();
   return `<div class="welcome row"><div><h1>${t("Journal")}</h1><p class="muted">${dates.length} ${dates.length===1?t('journée d’entraînement'):t('journées d’entraînement')}</p></div>${btn('export',icon('download',16)+'CSV','secondary')}</div>
     ${btn('new-log',icon('plus')+t('Ajouter au journal'),'primary new-log')}
     <div class="journal">${dates.map(k=>`<section class="panel" id="log-${k}">
-    <div class="row"><h2 class="cap">${label(k,{day:'numeric',month:'long',year:'numeric'})}</h2>${btn('date:'+k,shortTime(elapsed(day(k)))+icon('next',16),'link')}</div>
+    <div class="row"><h2 class="cap">${label(k,{day:'numeric',month:'long',year:'numeric'})}</h2>${btn('date:'+k,shortTime(totalTime(k))+icon('next',16),'link')}</div>
     <small>${dot(group(k))} ${t(plans[group(k)][0])}</small>
     <div class="row log-tools">${btn('session:'+k,icon('edit',16)+t('Modifier la séance'),'link')}${btn('new-log:'+k,icon('plus',16)+t('Ajouter'),'link')}</div>
+    ${routines(k).map(r=>`<div class="row routine-row">${icon('clock',17)}<strong class="grow">${t(names[r.kind])}</strong>${duration(r.seconds)}
+      ${btn('delete-routine:'+k+':'+r.id,icon('trash',16),'square',t('Supprimer')+' '+t(names[r.kind]))}</div>`).join('')}
     ${[...new Set(day(k).entries.map(e=>e.machine))].map(m=>`<div class="row entry">${pic(m)}<strong class="grow">${model(m)}</strong></div>${entries(m,k)}`).join('')}
     </section>`).join('')||`<section class="panel empty">${icon('history',40)}<h2>${t("Ton journal est prêt")}</h2><p>${t("Retrouve ici tes séries et tes séances de tapis.")}</p>${btn('calendar',t('Voir mon programme'),'primary')}</section>`}</div>`;
 }
@@ -476,7 +488,19 @@ function tick(){
   }
 }
 function go(next,scroll=true){page=next;render(scroll)}
-async function openMachine(m){
+function offerRoutine(machine){
+  const proceed=machine?()=>{modal.close();return openMachine(machine,true)}:null;
+  routinePicker(show,kind=>runRoutine(kind,show,async(kind,seconds)=>{
+    modal.close();
+    if(seconds>0){
+      if(!await request('routine',{kind,seconds}))return;
+      render();
+    }
+    if(proceed)await proceed();
+    else if(seconds>0)notice(t('Journal mis à jour.'));
+  },proceed),proceed);
+}
+async function openMachine(m,ready=false){
   if(selected>data.today){
     show(model(m),pic(m,'large')+`<p>${t(machines[m][1])} · ${label(selected)}</p>`+btn('custom',t('Modifier cette séance'),'primary'));
     return;
@@ -484,6 +508,7 @@ async function openMachine(m){
   if(active() && active()!==selected){
     show(t('Séance en cours'),`<p class="cap">${label(active())}</p>${btn('resume',t('Reprendre la séance'),'primary')}`);return;
   }
+  if(!day().started&&!ready){offerRoutine(m);return}
   if(day().treadmill && m!==day().current){
     notice(t('Enregistre ou annule le cardio avant de changer de machine.'));m=day().current;
   }
@@ -569,6 +594,11 @@ async function handle(action,a,b){
     }
     return;
   }
+  if(action==='body-map'){
+    musclePicker(show,filter,parts=>matches(parts).length,parts=>{filter=parts;render()});
+    return;
+  }
+  if(action==='stretch'){offerRoutine();return}
   if(action==='stars'){starsOnly=!starsOnly;render();return}
   if(action==='favorite'){
     if(await request('favorite',{machine:a,enabled:!data.favorites.includes(a)})){
@@ -629,10 +659,17 @@ async function handle(action,a,b){
       <p>${t('Toutes les saisies et la durée seront effacées. Le programme reste inchangé.')}</p>
       <button type="button" class="danger" id="confirm-clear">${t('Supprimer')}</button>${btn('close',t('Annuler'),'secondary')}`);
     $('#confirm-clear').onclick=async()=>{
-      if(await request('clear_session',{date:a,ids:d.entries.map(e=>e.id),elapsed:d.elapsed})){
+      if(await request('clear_session',{date:a,ids:d.entries.map(e=>e.id),routines:routines(a).map(r=>r.id),elapsed:d.elapsed})){
         modal.close();render();notice(t('Journal mis à jour.'));
       }
     };
+    return;
+  }
+  if(action==='delete-routine'){
+    show(t('Supprimer cette saisie ?'),btn('remove-routine:'+a+':'+b,t('Supprimer'),'danger')+btn('close',t('Annuler'),'secondary'));return;
+  }
+  if(action==='remove-routine'){
+    if(await request('remove_routine',{date:a,id:Number(b)})){modal.close();render()}
     return;
   }
   if(action==='delete'){
@@ -644,9 +681,12 @@ async function handle(action,a,b){
   }
   if(action==='finish'){
     if(day().treadmill){notice(t('Enregistre ou annule le cardio avant de terminer.'));return}
-    show(t('Terminer la séance ?'),`<p>${duration(elapsed(day()))} · ${plural(day().entries.length,'saisie')}</p>${btn('confirm',t('Terminer et voir le journal'),'primary')}${btn('close',t('Continuer'),'secondary')}`);return;
+    show(t('Terminer la séance ?'),`<p>${duration(elapsed(day()))} · ${plural(day().entries.length,'saisie')}</p>${btn('confirm',t('Terminer et voir le journal'),'primary')}${btn('finish-stretch',t('Terminer et s’étirer'),'secondary')}${btn('close',t('Continuer'),'secondary')}`);return;
   }
-  if(action==='confirm'&&await request('finish')){modal.close();go('history')}
+  if((action==='confirm'||action==='finish-stretch')&&await request('finish')){
+    modal.close();go('history');
+    if(action==='finish-stretch')offerRoutine();
+  }
 }
 document.addEventListener('click',e=>{
   const button=e.target.closest('[data-go]');
@@ -668,7 +708,6 @@ document.addEventListener('input',e=>{
     $('.choices').scrollTop=0;
   }
   if(input.id==='range'){range=input.value;$('#tiles').innerHTML=tiles()}
-  if(input.id==='filter'){filter=input.value;$('#tiles').innerHTML=tiles()}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;

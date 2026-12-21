@@ -20,6 +20,32 @@ class TrainingTests(TestCase):
         self.assertEqual(response.status_code, status, response.content)
         return response.json()
 
+    def test_routine_log_and_cleanup(self):
+        from uuid import uuid4
+
+        token = str(uuid4())
+        for _ in range(2):
+            result = self.post("routine", kind="warm", seconds=360, requestId=token)
+        day = result["days"][self.date]
+        self.assertEqual(len(day["routines"]), 1)
+        self.assertEqual(day["routines"][0]["seconds"], 360)
+        self.assertEqual(day["entries"], [])
+        self.assertIsNone(day["started"])
+        self.post("routine", kind="legs", seconds=80)
+        self.post("remove_routine", id=day["routines"][0]["id"])
+        self.post("clear_session", elapsed=0, ids=[], status=400)
+        remaining = Day.objects.get().routines.get()
+        self.assertEqual(remaining.kind, "legs")
+        result = self.post("clear_session", elapsed=0, ids=[], routines=[remaining.id])
+        self.assertEqual(result["days"][self.date]["routines"], [])
+
+    def test_routine_checks(self):
+        self.post("routine", kind="stretch", seconds=0, status=400)
+        self.post("routine", kind="unknown", seconds=20, status=400)
+        future = (timezone.localdate() + timedelta(days=1)).isoformat()
+        self.post("routine", date=future, kind="warm", seconds=50, status=400)
+        self.assertFalse(Day.objects.exists())
+
     def test_manual_log_corrections_and_date_boundaries(self):
         past = (timezone.localdate() - timedelta(days=1)).isoformat()
         future = (timezone.localdate() + timedelta(days=1)).isoformat()

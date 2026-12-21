@@ -68,10 +68,12 @@ def timestamp(dt):
 
 def snapshot():
     days = {}
-    for d in Day.objects.prefetch_related(Prefetch("entries", queryset=Entry.objects.order_by("id"))):
+    for d in Day.objects.prefetch_related(Prefetch("entries", queryset=Entry.objects.order_by("id")), "routines"):
         days[d.date.isoformat()] = dict(
             plan=d.plan, machines=d.machines, elapsed=d.elapsed, started=timestamp(d.started),
             current=d.current, restUntil=timestamp(d.rest_until), treadmill=timestamp(d.treadmill),
+            routines=[dict(id=r.pk, kind=r.kind, seconds=r.seconds)
+                      for r in sorted(d.routines.all(), key=lambda r: r.pk)],
             entries=[{k: v for k, v in vars(e).items() if k not in ("_state", "day_id") and v is not None}
                      for e in d.entries.all()],
         )
@@ -170,8 +172,16 @@ def update(data):
         now = min(now, datetime.fromtimestamp(ms / 1000, tz=utc_zone.utc))
     day, _ = Day.objects.select_for_update().get_or_create(date=when)
 
-    if action in ("log", "duration", "clear_session") and when > timezone.localdate():
+    if action in ("log", "duration", "clear_session", "routine") and when > timezone.localdate():
         raise Invalid("Choisis aujourd’hui ou une date passée pour enregistrer ta séance.")
+    if action == "routine":
+        if data["kind"] not in ("warm", "stretch", "legs"):
+            raise Invalid("Données invalides.")
+        day.routines.create(kind=data["kind"], seconds=number(data, "seconds", 1, 1800, True))
+        return
+    if action == "remove_routine":
+        day.routines.filter(pk=number(data, "id", 1, 2**53, True)).delete()
+        return
     if action == "log":
         log_entry(day, data)
         return
@@ -180,9 +190,11 @@ def update(data):
             raise Invalid("Termine la séance en cours.")
         if action == "clear_session":
             if (data["ids"] != list(day.entries.values_list("id", flat=True))
+                    or data.get("routines", []) != list(day.routines.order_by("id").values_list("id", flat=True))
                     or data["elapsed"] != day.elapsed):
                 raise Invalid("Séance modifiée sur un autre appareil.")
             day.entries.all().delete()
+            day.routines.all().delete()
             day.elapsed = 0
         else:
             day.elapsed = number(data, "elapsed", 0, 86400, True)

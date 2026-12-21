@@ -71,3 +71,9 @@ class AppliedAction(models.Model):
     """Deduplicate writes after a lost response or repeated offline sync."""
     key = models.UUIDField(primary_key=True)
     created = models.DateTimeField(auto_now_add=True)
+
+
+class Routine(models.Model):
+    day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name="routines")
+    kind = models.CharField(max_length=16)
+    seconds = models.PositiveIntegerField()

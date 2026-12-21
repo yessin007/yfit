@@ -28,7 +28,7 @@ Dans le profil, « Ma semaine » affiche une proposition selon l’objectif et l
 
 « Machine occupée ? » affiche les appareils du même groupe musculaire, en privilégiant les favoris et les variantes du même nom. Choisir un remplacement modifie la séance de la date sélectionnée. L’historique des séries déjà faites est conservé.
 
-L’onglet Progrès montre les 15 dernières dates par machine et le meilleur résultat de tout le journal. Chaque point représente la charge maximale ou la distance cumulée de la journée. Les badges se calculent à partir des entrées réellement enregistrées. Le bouton CSV exporte les séries et les entrées cardio, sans les notes ni le suivi corporel.
+L’onglet Progrès montre les 15 dernières dates par machine et le meilleur résultat de tout le journal. Chaque point représente la charge maximale ou la distance cumulée de la journée. Les badges se calculent à partir des entrées réellement enregistrées. Le bouton CSV exporte les séries, les routines et les entrées cardio, sans les notes ni le suivi corporel.
 
 Dans « Poids & photos », on peut ajouter un poids, une photo ou les deux par date et comparer deux dates. Les photos sont redimensionnées et réencodées sur le serveur. Les originaux ne sont pas conservés. La base PostgreSQL contient les mesures et les photos. En mode local, toute personne qui utilise la session de l’ordinateur peut accéder à cette instance.
 
@@ -37,6 +37,16 @@ Dans « Poids & photos », on peut ajouter un poids, une photo ou les deux par d
 En ligne, « Ajouter au journal » permet de saisir une série ou un passage cardio à une date passée ou aujourd’hui, sans démarrer le chrono. Le crayon corrige une saisie et la corbeille la supprime après confirmation.
 
 « Modifier la séance » permet de changer le programme ou les exercices prévus et de corriger la durée totale séparément. La suppression d’une séance terminée efface les saisies et la durée de cette date, en conservant le programme. Dans « Modifier le programme », revenir au programme hebdomadaire retire les choix personnalisés de cette date sans effacer le journal.
+
+## Filtrer les machines par muscle
+
+Dans Machines, toucher « Tous les muscles » et sélectionner les zones de face ou de dos, ou utiliser la liste. Une machine correspond si son groupe principal fait partie de la sélection. Le nombre sur « Appliquer » tient aussi compte de la recherche, des favoris et de la gamme. « Jambes » désigne les machines classées dans cette catégorie générale. Pour inclure tous les groupes des jambes, sélectionner toute la rubrique « Bas du corps ».
+
+## Échauffement et stretching
+
+Chaque nouvelle séance propose six minutes d’échauffement, avec une option pour passer directement à la première machine. Le stretching est disponible sous « Au programme » et à la fin de la séance. Les deux parcours ciblent le bas du corps et durent 1 min 20 ou 3 min, hors transitions. Après chaque décompte, appuyer sur « Suivant » quand on est prêt. Fermer la fenêtre annule la routine en cours. Terminer enregistre le temps effectué hors pauses, séparément des séries, dans le journal et le CSV.
+
+Les mouvements s’inspirent des fiches du NHS sur [l’échauffement](https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/) et [les étirements](https://www.nhs.uk/live-well/exercise/how-to-stretch-after-exercising/).
 
 ## Pendant la séance
 

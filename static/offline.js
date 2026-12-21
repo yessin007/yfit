@@ -10,13 +10,18 @@ export function writeCopy(config,data,pending){
   delete copy.token;
   localStorage.setItem(storageKey,JSON.stringify({config,data:copy,pending}));
 }
-export const canQueue = action=>['start','set','finish','rest','run','cancel','cardio'].includes(action);
+export const canQueue = action=>['routine','start','set','finish','rest','run','cancel','cardio'].includes(action);
 export function offlineResult(data, action, machines){
   const result=structuredClone(data);
   const {date,at,machine}=action;
   const d=result.days[date]??={entries:[],elapsed:0};
   const isCardio=machines[machine]?.[1]==='Cardio';
   const id=action.requestId;
+  if(action.action==='routine'){
+    if(date>data.today||!['warm','stretch','legs'].includes(action.kind)||!(action.seconds>=1&&action.seconds<=1800))return null;
+    (d.routines??=[]).push({id,kind:action.kind,seconds:action.seconds});
+    return result;
+  }
   if(action.action!=='start'&&(!d.started||d.current!==machine))return null;
   switch(action.action){
     case 'start':
