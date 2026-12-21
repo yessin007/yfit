@@ -1,6 +1,8 @@
 import {icon} from './icons.js';
 
 const translations = {
+  "Saisir au clavier": ["Type weight", "Ekteb el poids"],
+  "Entre un poids de 0 à 2 000 kg avec deux décimales maximum.": ["Enter 0 to 2,000 kg with up to two decimal places.", "Ekteb bin 0 w 2 000 kg, max zouz ar9am ba3d el virgule."],
   "Bibliothèque de séances": ["Workout library", "Maktbet etmarin"],
   "Choisir un workout": ["Choose a workout", "E5tar workout"],
   "Pecs & triceps": ["Chest & triceps", "Sder w triceps"],

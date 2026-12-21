@@ -481,8 +481,29 @@ const fields={
   kg:['Poids (kg)',2.5,0,2000], reps:['Répétitions',1,1,999],rest:['Repos (s)',15,0,900],
   speed:['Vitesse (km/h)',0.5,0,50],slope:['Pente (%)',0.5,-10,50],minutes:['Durée (min)',1,0.01,1440],km:['Distance (km)',0.1,0,500]
 };
+function readWeight(input){
+  const value=input.value.trim().replace(',','.');
+  const valid=/^(?:[0-9]+(?:[.][0-9]{0,2})?|[.][0-9]{1,2})$/.test(value)&&Number(value)<=fields.kg[3];
+  input.setCustomValidity(valid||!input.value?'':t('Entre un poids de 0 à 2 000 kg avec deux décimales maximum.'));
+  draft.kg=valid?Number(value):'';
+}
+function weightField(name,step){
+  const adjust=(direction,amount)=>{
+    const value=String(amount).replace('.',language()==='fr'?',':'.');
+    const sign=direction==='less'?'−':'+';
+    return btn(direction+':kg'+(amount===step?'':':'+amount),sign+value,'square',sign+value+' kg');
+  };
+  return `<div class="field weight-field">
+    <label for="kg">${name} <small>${icon('edit',14)} ${t('Saisir au clavier')}</small></label>
+    ${adjust('less',6)}${adjust('less',step)}
+    <input id="kg" data-field="kg" type="text" inputmode="decimal" enterkeyhint="done"
+      autocomplete="off" required value="${draft.kg}" placeholder="kg">
+    ${adjust('more',step)}${adjust('more',6)}
+  </div>`;
+}
 function field(k){
   const [key,step,min,max]=fields[k],name=t(key);
+  if(k==='kg')return weightField(name,step);
   return `<div class="field"><label for="${k}">${name}</label>${btn('less:'+k,icon('minus'),'square',t('Réduire')+' '+name)}
     <input id="${k}" data-field="${k}" type="number" step="${['reps','rest'].includes(k)?1:'any'}" inputmode="${['reps','rest'].includes(k)?'numeric':'decimal'}" min="${min}" max="${max}" value="${draft[k]}" placeholder="Auto" ${k==='km'?'':'required'}>
     ${btn('more:'+k,icon('plus'),'square',t('Augmenter')+' '+name)}</div>`;
@@ -738,11 +759,17 @@ async function handle(action,a,b){
     modal.close();selected=active();initDraft();go('work');return;
   }
   if(action==='less'||action==='more'){
-    const [,step,min,max]=fields[a],input=$('#'+a);
-    input.value=Math.min(max,Math.max(min,Number((Number(input.value)+(action==='less'?-step:step)).toFixed(2))));
+    const [,defaultStep,min,max]=fields[a],input=$('#'+a);
+    const step=a==='kg'&&b==='6'?6:defaultStep;
+    if(a==='kg'){
+      readWeight(input);
+      if(input.value&&!input.reportValidity())return;
+    }
+    input.value=Math.min(max,Math.max(min,Number((Number(a==='kg'?draft.kg:input.value)+(action==='less'?-step:step)).toFixed(2))));
     draft[a]=Number(input.value);return;
   }
   if(action==='set'||action==='cardio'){
+    if(action==='set')readWeight($('#kg'));
     if([...app.querySelectorAll('input')].some(e=>!e.reportValidity()))return;
     const {kg,reps,rest,speed,slope,minutes,km}=draft;
     const seconds=day().treadmill?runningSeconds():Math.round(minutes*60);
@@ -821,9 +848,20 @@ document.addEventListener('click',e=>{
   }
   if(button)handle(...button.dataset.go.split(':'));
 });
+app.addEventListener('focusin',e=>{
+  if(e.target.id==='kg')e.target.select();
+});
+app.addEventListener('keydown',e=>{
+  if(e.target.id==='kg'&&e.key==='Enter'){
+    e.preventDefault();
+    readWeight(e.target);
+    if(e.target.reportValidity())e.target.blur();
+  }
+});
 document.addEventListener('input',e=>{
   const input=e.target;
-  if(input.dataset.field)draft[input.dataset.field]=input.value===''?'':Number(input.value);
+  if(input.id==='kg')readWeight(input);
+  else if(input.dataset.field)draft[input.dataset.field]=input.value===''?'':Number(input.value);
   if(input.id==='focus-machine'){focusMachine=input.value;render();return}
   if(input.dataset.side!==undefined){
     photoDates[Number(input.dataset.side)]=input.value;

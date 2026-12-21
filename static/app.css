@@ -514,3 +514,10 @@ dialog:has(exercise-loop.expanded){width:min(97vw,720px);padding:12px}
 .guide-step{display:flex;width:100%;text-align:left;padding:9px 0;font-size:14px}
 .workout-sheet .exercise small{font-size:12px}
 .workout-sheet .exercise strong{font-size:15px}
+
+.weight-field{display:grid;grid-template-columns:1fr 1.15fr 1.9fr 1.15fr 1fr;gap:4px;padding-block:12px}
+.weight-field label{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;cursor:text}
+.weight-field small{display:flex;gap:5px;align-items:center;color:var(--accent)}
+.weight-field .square{width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.weight-field input{width:100%;height:44px;background:var(--bg);border:1px solid var(--line);font-size:clamp(16px,4.7vw,22px)}
+.weight-field input:focus{outline:2px solid var(--accent);outline-offset:0}
