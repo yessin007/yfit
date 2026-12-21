@@ -1,3 +1,4 @@
+import {demonstration} from './exercise-view.js';
 import {t,language} from './i18n.js';
 import {icon} from './icons.js';
 
@@ -26,6 +27,13 @@ const both=move=>['Gauche','Droite'].map(side=>[20,...move,side]);
 const quick=[...both(calves),...both(thighs)];
 const stretch=[...quick,[20,'Papillon','Butterfly','Papillon',
   'Assis, dos droit, joins les plantes des pieds et relâche les genoux.','Sit tall, soles together, and let your knees relax outward.','O93od dhahrek droit, lassa9 sa9ik w sayyeb rkebek.'],...both(glutes),...both(hamstrings)];
+const guideSteps={
+  'Marche sur place':['march','Jambes'],'Talons devant':['heels','Jambes'],
+  'Montées de genoux':['knees','Quadriceps'],'Cercles d’épaules':['roll','Épaules'],
+  'Petites flexions':['bend','Quadriceps'],'Mollets':['wall','Mollets'],
+  'Quadriceps':['quadStretch','Quadriceps'],'Papillon':['butterfly','Adducteurs'],
+  'Fessiers':['gluteStretch','Fessiers'],'Ischios':['hamStretch','Ischios']
+};
 const sessions={warm,stretch,legs:quick};
 const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':');
 const local=(step,index)=>step[index+({fr:0,en:1,tn:2})[language()]];
@@ -48,9 +56,11 @@ export function runRoutine(kind,show,save,skip){
   const left=()=>end?Math.max(0,end-Date.now()):remaining;
   function paint(){
     const step=steps[index],ms=left();
+    const [guide,group]=guideSteps[step[1]];
     show(t(names[kind]),`<div class="routine">
       <div class="step-dots">${steps.map((s,i)=>`<i class="${i<=index?'filled':''}"></i>`).join('')}</div>
       <small>${index+1} / ${steps.length}</small><h2>${title(step)}</h2>
+      ${demonstration([step[1],group],'',guide,step[7]==='Gauche'?1:step[7]?-1:0)}
       <p>${local(step,4)}</p>
       <b id="routine-clock">${clock(Math.ceil(ms/1000))}</b>
       ${advice()}

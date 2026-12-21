@@ -1,6 +1,15 @@
 import {icon} from './icons.js';
 
 const translations = {
+  "Volume (kg × répétitions)": ["Volume (kg × reps)", "Volume (kg × 3addet)"],
+  "Ton historique apparaîtra après la première saisie.": ["Your history will appear after your first entry.", "Tchouf chnowa 5demt ba3d awel tasjil."],
+  "Historique": ["History", "Chnowa 5demt"],
+  "Courbe": ["Chart", "Courbe"],
+  "Exemple de mouvement": ["Example movement", "Mthel 3al 7arka"],
+  "Photo de la machine": ["Machine photo", "Taswiret el makina"],
+  "Pivoter": ["Rotate", "Dawwer"],
+  "3D indisponible": ["3D unavailable", "3D mouch mawjoud"],
+
   "Bras": ["Arms", "Dhre3"],
   "Face": ["Front", "9oddem"],
   "Haut du corps": ["Upper body", "Fou9 el bdan"],

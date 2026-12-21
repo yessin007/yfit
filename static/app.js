@@ -1,3 +1,4 @@
+import {demonstration} from './exercise-view.js';
 import {musclePicker} from './anatomy.js';
 import {routinePicker,runRoutine,names} from './routines.js';
 import {badges,graph,seriesFor,exportLog,suggestedWeek} from './progress.js';
@@ -285,18 +286,39 @@ function tiles(){
 function noteButton(m){
   return btn('note:'+m,icon('edit',15)+escape(data.notes[m]||t('Mes réglages')),'note-action');
 }
+function demo(m){return demonstration(machines[m],pic(m,'large'))}
+function exerciseTrend(m,extra=false){
+  const run=cardio(m),unit=extra?(run?'min':'kg'):(run?'km':'kg');
+  const main=run?'Distance par jour':'Charge max par séance';
+  const other=run?'Durée (min)':'Volume (kg × répétitions)';
+  const points=seriesFor(data,m,run,extra);
+  const best=points.reduce((a,b)=>a.value>b.value?a:b);
+  return `<div class="trend-metrics">${[main,other].map((title,i)=>
+    `<button data-go="metric:${m}:${i}" aria-pressed="${Number(extra)===i}">${t(title)}</button>`).join('')}</div>
+    ${graph(points,unit,label,t(extra?other:main))}
+    <div class="row personal-best">${icon('trophy',18)}<span class="grow">${t('Record personnel')}</span><strong>${best.value} ${unit}</strong></div>`;
+}
+function exerciseHistory(m){
+  const isRun=cardio(m);
+  const dates=Object.keys(data.days).filter(k=>records(m,k).length).sort().reverse();
+  if(!dates.length)return `<section class="exercise-log"><h2>${t('Historique')}</h2><p class="muted">${t('Ton historique apparaîtra après la première saisie.')}</p></section>`;
+  const sessions=dates.map((k,i)=>`<details class="session-date" ${i===0?'open':''}>
+    <summary><span>${label(k,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span>
+    <b>${records(m,k).length} ×</b>${icon('down',16)}</summary>
+    ${records(m,k).map((e,j)=>`<div class="row"><small>#${j+1}</small><strong class="grow">${summary(e)}</strong>
+    <small>${isRun?e.speed+' km/h':t('Repos')+' '+e.rest+' s'}</small></div>`).join('')}
+  </details>`).join('');
+  return `<section class="exercise-log">
+    <div class="row"><h2>${t('Historique')}</h2><button class="link chart-toggle" data-go="curve" aria-expanded="true">${icon('progress',17)}${t('Courbe')}</button></div>
+    <div class="trend">${exerciseTrend(m)}</div>${sessions}</section>`;
+}
 function machineDetail(m){
-  const recent=Object.keys(data.days).filter(k=>records(m,k).length).sort().reverse().slice(0,3);
-  const sessions=recent.map(k=>`<div class="row"><small class="cap">${label(k,{day:'numeric',month:'short'})}</small>
-    <span>${records(m,k).map(summary).join(' · ')}</span></div>`).join('');
   show(model(m),`<div class="row"><p class="muted">${family(m)} · ${t(machines[m][1])}</p>
-    ${btn('favorite:'+m,icon('heart'),'square heart '+(favorite(m)?'selected':''),favorite(m)?t('Retirer des favoris'):t('Ajouter aux favoris'))}</div>${pic(m,'large')}
+    ${btn('favorite:'+m,icon('heart'),'square heart '+(favorite(m)?'selected':''),favorite(m)?t('Retirer des favoris'):t('Ajouter aux favoris'))}</div>${demo(m)}
     <div class="row machine-tools">${noteButton(m)}${btn('alternatives:'+m,t('Machine occupée ?'),'link')}</div>
-    ${sessions?btn('graph:'+m,icon('bars',16)+t('Progrès'),'link'):''}
-    ${sessions?'<strong>'+t('Dernières séances')+'</strong>'+sessions:''}
     ${selected<=data.today?btn('open:'+m,icon('play',16)+(day().started?t('Utiliser cette machine'):t('Commencer ici')),'primary'):''}
     ${program().includes(m)?btn('custom',t('Modifier la séance'),'secondary'):btn('add:'+m,t('Ajouter au programme'),'secondary')}
-    <p class="muted cap">${label(selected)}</p>`);
+    <p class="muted cap">${label(selected)}</p>${exerciseHistory(m)}`);
 }
 function options(values,selectedValue){
   return values.map(p=>`<option value="${p}" ${p===selectedValue?'selected':''}>${t(p)}</option>`).join('');
@@ -460,7 +482,7 @@ function workout(){
   return `<div class="work">
     <div class="row workhead">${btn('calendar',icon('prev'),'square',t('Retour'))}<span class="flex">${icon('clock',18)}<b data-clock></b></span>${btn('finish',t('Terminer'),'link')}</div>
     <div class="columns">
-      <section>${pic(m,'large')}<p class="eyebrow">${family(m)}</p><h1>${model(m)}</h1>
+      <section>${demo(m)}<p class="eyebrow">${family(m)}</p><h1>${model(m)}</h1>
       <p class="muted">${t(machines[m][1])} · ${label(selected)}</p>
       ${last?`<div class="last">${icon('history',18)} ${t('Dernière fois')} · ${summary(last.entry)}</div>`:''}
       <div class="row machine-tools">${noteButton(m)}${btn('alternatives:'+m,t('Machine occupée ?'),'link')}</div></section>
@@ -474,6 +496,7 @@ function workout(){
       ${n?`<div class="panel saved">${entries(m,selected)}</div>`:''}
       </section>
     </div>
+    ${exerciseHistory(m)}
   </div>`;
 }
 function tick(){
@@ -690,6 +713,15 @@ async function handle(action,a,b){
 }
 document.addEventListener('click',e=>{
   const button=e.target.closest('[data-go]');
+  if(button?.dataset.go.startsWith('metric:')){
+    const [,id,index]=button.dataset.go.split(':');
+    button.closest('.trend').innerHTML=exerciseTrend(id,index==='1');return;
+  }
+  if(button?.dataset.go==='curve'){
+    const trend=button.closest('.exercise-log').querySelector('.trend');
+    trend.hidden=!trend.hidden;
+    button.setAttribute('aria-expanded',String(!trend.hidden));return;
+  }
   if(button)handle(...button.dataset.go.split(':'));
 });
 document.addEventListener('input',e=>{

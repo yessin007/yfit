@@ -38,6 +38,16 @@ En ligne, « Ajouter au journal » permet de saisir une série ou un passage car
 
 « Modifier la séance » permet de changer le programme ou les exercices prévus et de corriger la durée totale séparément. La suppression d’une séance terminée efface les saisies et la durée de cette date, en conservant le programme. Dans « Modifier le programme », revenir au programme hebdomadaire retire les choix personnalisés de cette date sans effacer le journal.
 
+## Démonstrations 3D et historique
+
+Dans la fiche d’une machine ou pendant la séance, le mannequin joue un mouvement en boucle. Utiliser les boutons pour mettre en pause, changer de point de vue ou revenir à la photo. Si la réduction des animations est activée sur l’appareil, appuyer sur lecture. Si WebGL est indisponible, la photo reste accessible.
+
+Les 216 références partagent 44 mouvements types. Le rouge indique les zones ciblées à titre illustratif. Les postes polyvalents et les machines personnelles montrent un exemple selon leur nom et leur catégorie. La géométrie des appareils et les réglages de siège restent schématiques. Les étapes guidées d’échauffement et de stretching ont également leur propre démonstration.
+
+Sous les commandes, l’historique regroupe les séries par date. Le graphique compare les 15 dernières dates d’activité sur cet appareil. Pour la musculation, choisir la charge maximale ou la somme des produits charge × répétitions. Pour le cardio, choisir la distance totale ou le temps cumulé. Le record porte sur toutes les dates. Les données proviennent du journal.
+
+Le rendu utilise Three.js 0.160.1, distribué localement sous [licence MIT](static/vendor/three-LICENSE.txt). Depuis la racine du dépôt, exécuter `node --test tests/exercise.test.mjs` avec Node 22.12+ et Python 3 pour vérifier les boucles et les mesures de progression.
+
 ## Filtrer les machines par muscle
 
 Dans Machines, toucher « Tous les muscles » et sélectionner les zones de face ou de dos, ou utiliser la liste. Une machine correspond si son groupe principal fait partie de la sélection. Le nombre sur « Appliquer » tient aussi compte de la recherche, des favoris et de la gamme. « Jambes » désigne les machines classées dans cette catégorie générale. Pour inclure tous les groupes des jambes, sélectionner toute la rubrique « Bas du corps ».

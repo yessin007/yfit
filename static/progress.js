@@ -1,11 +1,12 @@
 import {t} from './i18n.js';
 import {icon} from './icons.js';
 
-export function seriesFor(data, machine, cardio) {
+export function seriesFor(data, machine, cardio, extra=false) {
   return Object.keys(data.days).sort().flatMap(date=>{
     const sets = data.days[date].entries.filter(e=>e.machine===machine);
     if(!sets.length)return [];
-    const value = cardio ? sets.reduce((sum,e)=>sum+e.km,0) : Math.max(...sets.map(e=>e.kg));
+    const value = extra ? sets.reduce((sum,e)=>sum+(cardio?e.seconds/60:e.kg*e.reps),0)
+      : cardio ? sets.reduce((sum,e)=>sum+e.km,0) : Math.max(...sets.map(e=>e.kg));
     return [{date,value:Number(value.toFixed(2))}];
   });
 }
