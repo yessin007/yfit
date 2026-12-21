@@ -14,6 +14,7 @@ export function demonstration(machine,photo,guide,side=0){
       <button class="switch-photo" ${guide?'hidden':''} aria-label="${t('Photo de la machine')}">${icon('camera')}</button>
       <button class="turn-avatar" aria-label="${t('Pivoter')}">↻</button>
       <button class="play-avatar" aria-label="${t('Pause')}"></button>
+      <button class="expand-avatar" aria-label="${t('Agrandir')}" aria-pressed="false">${icon('expand')}</button>
     </div>
     <small class="example">${t('Exemple de mouvement')}</small>
   </exercise-loop>`;
@@ -23,7 +24,17 @@ class ExerciseLoop extends HTMLElement{
   async connectedCallback(){
     const select=q=>this.querySelector(q);
     const photo=select('.switch-photo'),play=select('.play-avatar'),turn=select('.turn-avatar');
+    const expand=select('.expand-avatar'),stage=select('.stage');
+    const size=big=>{
+      this.classList.toggle('expanded',big);
+      expand.setAttribute('aria-pressed',String(big));
+      expand.setAttribute('aria-label',t(big?'Vue normale':'Agrandir'));
+      expand.innerHTML=icon(big?'collapse':'expand');
+      if(big)this.scrollIntoView({block:'center',behavior:'instant'});
+    };
     const toggle=showPhoto=>{
+      if(showPhoto)size(false);
+      expand.hidden=showPhoto;
       select('.stage').hidden=showPhoto;
       select('.machine-photo').hidden=!showPhoto;
       select('.demo-meta').hidden=select('.example').hidden=turn.hidden=play.hidden=showPhoto;
@@ -40,6 +51,18 @@ class ExerciseLoop extends HTMLElement{
       };
       play.onclick=()=>{player.pause();sync()};
       turn.onclick=()=>player.turn();
+      expand.onclick=()=>size(!this.classList.contains('expanded'));
+      let start=null;
+      stage.onpointerdown=e=>{
+        if(!e.isPrimary)return;
+        stage.setPointerCapture(e.pointerId);start=e.clientX;
+      };
+      stage.onpointermove=e=>{
+        if(start===null||!e.isPrimary)return;
+        player.turn((start-e.clientX)*Math.PI/stage.clientWidth);
+        start=e.clientX;
+      };
+      stage.onlostpointercapture=()=>{start=null};
       photo.onclick=()=>toggle(!select('.stage').hidden);
       sync();
     }catch(error){

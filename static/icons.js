@@ -1,4 +1,6 @@
 const paths = {
+  expand:'M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6',
+  collapse:'M3 9h6V3M21 9h-6V3M9 21v-6H3M15 21v-6h6',
   progress:"M3 3v18h18M6 15l4-5 4 3 6-8",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   trophy:"M7 3h10v6a5 5 0 0 1-10 0ZM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5M12 14v6m-5 1h10",
   sun:"M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",

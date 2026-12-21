@@ -1,0 +1,12 @@
+YFit athlete data
+=================
+static/athlete.bin is adapted from MakeHuman Community's hm08 human mesh,
+shape targets, default skeleton and weights, released under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+
+Original assets by Manuel Bastioni and the MakeHuman team, including
+Data Collection AB, Joel Palmius and Jonas Hauquier (2014–2021).
+The source paths and adaptation steps are listed in tools/athlete.py.
+Only the adapted geometry, reduced skinning weights and shading data
+are packaged with the app. No MakeHuman application code is included.

@@ -1,6 +1,8 @@
 import {icon} from './icons.js';
 
 const translations = {
+  "Vue normale": ["Normal view", "Rajja3 kif ma ken"],
+  "Agrandir": ["Enlarge", "Kabber"],
   "Mon profil": ["My profile", "Profil mte3i"],
   "Taille": ["Height", "Touli"],
   "Poids": ["Weight", "Wazni"],

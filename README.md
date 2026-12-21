@@ -50,13 +50,15 @@ En ligne, « Ajouter au journal » permet de saisir une série ou un passage car
 
 [Aperçu animé des élévations latérales](design/deltoides-3d.gif) · [Exemple d’historique sur données de test](design/historique-exercice.png)
 
-Dans la fiche d’une machine ou pendant la séance, le mannequin joue un mouvement en boucle. Utiliser les boutons pour mettre en pause, changer de point de vue ou revenir à la photo. Si la réduction des animations est activée sur l’appareil, appuyer sur lecture. Si WebGL est indisponible, la photo reste accessible.
+Dans la fiche d’une machine ou pendant la séance, le mannequin joue un mouvement en boucle. Faire glisser le doigt horizontalement pour tourner autour du modèle. Les boutons permettent de mettre en pause, de changer de point de vue, d’agrandir la vue ou de revenir à la photo. Si la réduction des animations est activée sur l’appareil, appuyer sur lecture. Si WebGL est indisponible, la photo reste accessible.
 
 Les 216 références partagent 44 mouvements types. Le rouge indique les zones ciblées à titre illustratif. Les postes polyvalents et les machines personnelles montrent un exemple selon leur nom et leur catégorie. La géométrie des appareils et les réglages de siège restent schématiques. Les étapes guidées d’échauffement et de stretching ont également leur propre démonstration.
 
 Sous les commandes, l’historique regroupe les séries par date. Le graphique compare les 15 dernières dates d’activité sur cet appareil. Pour la musculation, choisir la charge maximale ou la somme des produits charge × répétitions. Pour le cardio, choisir la distance totale ou le temps cumulé. Le record porte sur toutes les dates. Les données proviennent du journal.
 
-Le rendu utilise Three.js 0.160.1, distribué localement sous [licence MIT](static/vendor/three-LICENSE.txt). Depuis la racine du dépôt, exécuter `node --test tests/exercise.test.mjs` avec Node 22.12+ et Python 3 pour vérifier les boucles et les mesures de progression.
+Le modèle sportif est adapté des [ressources MakeHuman sous CC0](static/athlete-LICENSE.txt). Il est intégré à l’application sous la forme d’un seul maillage animé, partagé par les démos. Le fichier `static/athlete.bin` est déjà généré. Pour le reconstruire, exécuter `python3 tools/athlete.py /tmp/yfit-mesh` depuis la racine du dépôt. Le script télécharge les fichiers sources manquants de la révision indiquée et reconstruit le maillage, les chaussures et les poids d’articulation. Les couleurs des muscles sont calculées dans `static/surface.js`.
+
+Le rendu utilise Three.js 0.160.1, distribué localement sous [licence MIT](static/vendor/three-LICENSE.txt). Depuis la racine du dépôt, exécuter `node --test tests/*.test.mjs` avec Node 22.12+ et Python 3 pour vérifier les boucles et les mesures de progression.
 
 ## Filtrer les machines par muscle
 
