@@ -1,0 +1,51 @@
+"""Equipment identified at Bobigny. Keys are stable journal IDs, values are local JPEG stems."""
+
+# Shared stations can support several movements with independent logs.
+GYM_PHOTOS = {
+    "chest": "IJrNGUi5",
+    "pure_chest_press": "NvbXfup8",
+    "pec": "bOnFk3Tp",
+    "reverse_fly": "bOnFk3Tp",
+    "hs_il_horizontal_bench_press": "MFNooNek",
+    "pure_olympic_flat_bench": "S3XjZDyf",
+    "pure_olympic_incline_bench": "lGWIKhwC",
+    "pure_decline_bench": "3pgfIcNn",
+    "pure_adjustable_bench": "5nVgjeIi",
+    "rope_pushdown": "ntZNezOb",
+    "parallel_dips": "S5CmHZPh",
+    "shoulder": "2YKkKHFk",
+    "pure_shoulder_press": "fB0WgBUR",
+    "hs_il_shoulder_press": "paXFRuR7",
+    "hammer_lateral_raise": "FHsfaQh4",
+    "back": "smY66G6O",
+    "low_row": "COHK_hlT",
+    "pure_pulldown": "kFahhPnk",
+    "pure_row": "KygQE_sF",
+    "hs_il_front_lat_pulldown": "pgKteYyd",
+    "pure_biceps": "Or37WQJU",
+    "dumbbell_curl": "-mEkZLhk",
+    "leg": "qOkLvi06",
+    "pure_linear_leg_press": "k1V3Oef5",
+    "leg_extension": "Egt3xGMk",
+    "prone_leg_curl": "jytHeVUS",
+    "hammer_v_squat": "CWWK5a0s",
+    "smith_squat": "59uGbuDT",
+    "pure_rear_kick": "Y8ifLwjg",
+    "abductor": "0vpkLEzl",
+    "adductor": "k5jYYCiT",
+    "hammer_abdominal_oblique_crunch": "VxctpCB4",
+    "rotary_torso": "zLreDwS4",
+    "runner": "UtvXUfXo",
+    "skill_skillrow": "gptPAbYN",
+    "excite_climb_live": "PbkSmRnh",
+    "excite_synchro_live": "mj_nQnQE",
+}
+
+# These movements have no equivalent in the product catalogue.
+GYM_EXERCISES = {
+    "rope_pushdown": ("Triceps Rope Pushdown", "Triceps", "Poulie"),
+    "parallel_dips": ("Parallel Bar Dips", "Triceps", "Poids du corps"),
+    "dumbbell_curl": ("Dumbbell Curl", "Biceps", "Haltères"),
+    "hammer_v_squat": ("V-Squat", "Jambes", "Hammer Strength"),
+    "smith_squat": ("Smith Machine Squat", "Jambes", "Barre guidée"),
+}

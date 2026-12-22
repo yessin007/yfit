@@ -1,4 +1,10 @@
 const paths = {
+  list:'M4 5h1M4 12h1M4 19h1M9 5h11M9 12h11M9 19h11',
+  rotate:'M5 8a8 8 0 1 1-1 7M5 3v5h5',
+  pause:'M9 5v14M15 5v14',
+  swap:'M3 7h17l-4-4M21 17H4l4 4',
+  library:'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',
+  cube:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
   expand:'M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6',
   collapse:'M3 9h6V3M21 9h-6V3M9 21v-6H3M15 21v-6h6',
   progress:"M3 3v18h18M6 15l4-5 4 3 6-8",download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",

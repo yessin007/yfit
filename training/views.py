@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .catalog import PLANS, WEEK
-from .equipment import allowed, catalogue, machine_part
+from .equipment import allowed, catalogue, gym_config, machine_part
 from .models import AppliedAction, Day, Entry, Schedule, Favorite, MachineNote
 from .measurements import list_measurements, profile_height
 
@@ -57,7 +57,8 @@ def home(request):
     if not allowed(request):
         return redirect("/login/")
     return render(request, "home.html", {
-        "config": {"machines": catalogue(), "plans": PLANS, "week": WEEK, "local": settings.LOCAL},
+        "config": {"machines": catalogue(), "plans": PLANS, "week": WEEK,
+                   "local": settings.LOCAL, "gym": gym_config()},
         "data": snapshot(),
     })
 

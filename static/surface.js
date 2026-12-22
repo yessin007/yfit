@@ -50,7 +50,8 @@ export function athleteSurface(material){
       if(area==14.)hot=band(-.823,-.483,.055,y);
       if(side*rest.x<0.)hot=0.;
 
-      vec3 base=diffuseColor.rgb;
+      // Warm skin against cool equipment, with the original baked occlusion.
+      vec3 base=diffuseColor.rgb*vec3(1.06,.598,.391);
       // Millimetre-scale relief in bind space. Shape each muscle along its
       // own axis so light travels across the fibres when the camera turns.
       float relief=0.,seams=0.,tendon=0.,fibres=0.;
@@ -121,28 +122,37 @@ export function athleteSurface(material){
       tendon+=.85*patella+calf*(.66*thigh*ridge(shin,.013)+.79*back*ridge(legAxis,.018));
       fibres+=leg*sin(692.*sweep)+calf*sin(703.*shin);
       float exposed=max(rise(.106,.13,y),1.-rise(-.168,-.138,y));
-      relief=exposed*(relief-.0042*seams+.0015*tendon);
-      float tone=1.-.44*min(seams,1.)+.66*tendon;
+      relief=exposed*(.64*relief-.0023*seams+.001*tendon);
+      float tone=1.-.32*min(seams,1.)+.35*tendon;
       tone+=.046*fibres*(1.-rise(.003,.008,max(fwidth(rest.y),fwidth(rest.x))));
       tone=mix(1.,tone,exposed);
       if(x>.29&&area!=9.)hot*=1.-rise(.15,.193,z);
       if(area==5.)hot*=rise(.1,.17,y);
-      if(y<.108 && y>-.145+.061*x && x<.29){
-        base=vec3(.017,.019,.025);
+      float hem=-.195+.07*x;
+      if(y<.108 && y>hem && x<.29){
+        base=vec3(.021,.034,.063);
+        float trim=rise(.207,.237,x+.09*y);
+        base=mix(base,vec3(.075,.102,.164),trim);
+        if(abs(z+.018)<.006&&trim>.48)base=vec3(.88,.52,.025);
         if(y>.076)base*=.48;
-        if(abs(y-.082)<.002||abs(y+.135-.061*x)<.003)base*=3.;
+        if(abs(y-.082)<.002||abs(y-hem-.007)<.004)base*=3.;
         if(y>.085&&x<.022&&z>.045)base=vec3(.85,.58,.02);
       }
       if(y>.655&&x<.114){
+        float jaw=band(.644,.71,.009,y)*rise(.033,.077,z);
+        base*=1.-.27*jaw;
+        base*=1.-.49*front*ridge(y-.78-.13*x,.005)*band(.015,.057,.006,x);
         float hairline=.693+.131*rise(.022,.103,z)+.018*rise(.035,.081,x)-.018*ridge(z-.052,.009);
         float grain=fract(sin(dot(rest.xy,vec2(1283.5,3409.6)))*4578.8);
         base=mix(base,vec3(.012+.02*grain+.05*(1.-rise(hairline,hairline+.032,y))),rise(hairline-.008,hairline+.008,y));
       }
       if(y<-.909){
-        base=y< -1.022?vec3(.16,.18,.2):vec3(.027,.032,.039);
+        base=y< -1.013?vec3(.66,.73,.81):vec3(.036,.054,.096);
+        if(y>-.935)base=vec3(.71,.74,.78);
+        if(abs(y+.981-.264*(z-.062))<.007&&z>.022&&z<.122)base=vec3(.93,.63,.015);
         if(z>.042&&z<.115&&y>-.98&&abs(x-.212)<.03)base*=2.6;
       }
-      diffuseColor.rgb=mix(base,vec3(.86,.108,.059),clamp(hot,0.,1.))*tone;
+      diffuseColor.rgb=mix(base,vec3(1.,.049,.021),clamp(hot,0.,1.))*tone;
       `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       // Surface gradient in view space, independent of UVs and skinning.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import * as T from '../static/vendor/three.module.min.js';
-import {motion,pose} from '../static/motions.js';
+import {motion,pose,upperGuides} from '../static/motions.js';
 import {buildRig} from '../static/rig.js';
 
 test('compiled athlete stays attached and moves continuously throughout every demo',async t=>{
@@ -19,7 +19,7 @@ test('compiled athlete stays attached and moves continuously throughout every de
   }
   const db=JSON.parse(execFileSync('python3',['-c','from training.catalog import MACHINES; import json; print(json.dumps(MACHINES))']));
   const kinds=new Set(Object.values(db).map(([m,g])=>motion(m,g)));
-  for(const kind of [...kinds,'march','heels','knees','roll','bend','wall','quadStretch','butterfly','gluteStretch','hamStretch']){
+  for(const kind of [...kinds,'march','heels','knees',...upperGuides,'bend','wall','quadStretch','butterfly','gluteStretch','hamStretch']){
     let previous;
     for(let i=0;i<=100;i++){
       const frame=pose(kind,i/100,1);

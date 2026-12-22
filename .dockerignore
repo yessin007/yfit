@@ -16,3 +16,4 @@ tests
 *.dump
 *.log
 media
+tsawer/

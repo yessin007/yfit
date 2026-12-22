@@ -9,6 +9,7 @@ urlpatterns = [
     path("api/measurements/", measurements.save),
     path("measurements/<str:day>/", measurements.image),
     path("photos/<int:pk>/", equipment.photo),
+    path("gym-photos/<slug:key>/", equipment.gym_photo),
     path("login/", views.signin),
     path("logout/", LogoutView.as_view()),
     path("health/", views.health),

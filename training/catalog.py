@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from .gym import GYM_EXERCISES
+
 # Identifiants stables, également utilisés pour les photos et le journal.
 MACHINES = {
     "chest": ("Chest Press", "Pectoraux"),
@@ -30,13 +32,13 @@ MACHINES = {
     "runner": ("Tapis de course", "Cardio"),
 }
 PLANS = {
-    "full": ("Corps entier", "Full", "#e88ebc", ["leg", "chest", "back", "total_abdominal"]),
-    "push": ("Pecs & épaules", "Pecs", "#ffda24", ["chest", "shoulder", "pec", "arm_extension"]),
-    "chest": ("Pecs & triceps", "Pecs & triceps", "#ff8669", ["chest", "pec", "arm_extension"]),
-    "shoulders": ("Épaules & abdos", "Épaules", "#63ceef", ["shoulder", "delts_machine", "total_abdominal"]),
-    "pull": ("Dos & biceps", "Dos", "#79baff", ["back", "low_row", "biceps"]),
-    "legs": ("Jambes", "Jambes", "#bd9bff", ["leg", "curl", "leg_extension", "abductor"]),
-    "core": ("Abdominaux", "Abdos", "#ffa06c", ["total_abdominal", "rotary_torso"]),
+    "full": ("Corps entier", "Full", "#e88ebc", ["leg", "chest", "back", "hammer_abdominal_oblique_crunch"]),
+    "push": ("Pecs & épaules", "Pecs", "#ffda24", ["chest", "shoulder", "pec", "rope_pushdown"]),
+    "chest": ("Pecs & triceps", "Pecs & triceps", "#ff8669", ["chest", "pec", "rope_pushdown"]),
+    "shoulders": ("Épaules & abdos", "Épaules", "#63ceef", ["shoulder", "hammer_lateral_raise", "hammer_abdominal_oblique_crunch"]),
+    "pull": ("Dos & biceps", "Dos", "#79baff", ["back", "low_row", "pure_biceps"]),
+    "legs": ("Jambes", "Jambes", "#bd9bff", ["leg", "prone_leg_curl", "leg_extension", "abductor"]),
+    "core": ("Abdominaux", "Abdos", "#ffa06c", ["hammer_abdominal_oblique_crunch", "rotary_torso"]),
     "cardio": ("Cardio", "Cardio", "#62debb", ["runner"]),
     "rest": ("Repos", "Repos", "#84878e", []),
 }
@@ -50,4 +52,5 @@ with Path(__file__).with_name("equipment.json").open(encoding="utf-8") as file:
     for key, (name, muscle, series, source) in json.load(file).items():
         MACHINES[key] = (name, muscle, series)
 
+MACHINES.update(GYM_EXERCISES)
 MUSCLES = sorted({machine[1] for machine in MACHINES.values()})

@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from .catalog import MACHINES
+from .gym import GYM_EXERCISES, GYM_PHOTOS
 from .models import Day, Entry, Schedule
 
 
@@ -168,6 +169,32 @@ class TrainingTests(TestCase):
             self.assertTrue(find(f"machines/{machine}.webp"), machine)
         self.assertContains(self.client.get("/"), "YFit")
         self.assertEqual(self.client.get("/sw.js").status_code, 200)
+
+    def test_gym_equipment_and_original_catalogue_can_both_be_logged(self):
+        config = self.client.get("/").context["config"]
+        self.assertCountEqual(config["gym"]["ids"], GYM_PHOTOS)
+        ids = [*GYM_EXERCISES, "arm_extension"]
+        self.post("custom", plan="full", machines=ids)
+        for key in ids:
+            self.post("log", machine=key, kg=0, reps=8, rest=60)
+        self.assertEqual(list(Entry.objects.values_list("machine", flat=True)), ids)
+
+    def test_gym_photos_are_allowlisted_and_local_only(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as folder, override_settings(BASE_DIR=Path(folder)):
+            photos = Path(folder) / "tsawer"
+            photos.mkdir()
+            (photos / (GYM_PHOTOS["chest"] + ".jpeg")).write_bytes(b"fixture")
+            (photos / "private.jpeg").write_bytes(b"private")
+            response = self.client.get("/gym-photos/chest/")
+            self.assertEqual(b"".join(response.streaming_content), b"fixture")
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(self.client.get("/gym-photos/private/").status_code, 404)
+            self.assertEqual(self.client.get("/gym-photos/leg/").status_code, 404)
+            with override_settings(LOCAL=False):
+                self.assertEqual(self.client.get("/gym-photos/chest/").status_code, 404)
 
     def test_all_cardio_models_keep_their_own_log(self):
         for key, (_, muscle, series) in MACHINES.items():

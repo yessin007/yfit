@@ -38,11 +38,11 @@ function sculpt(geo){
     const axis=x-.116+.10*y;
     let depth=0;
     if(y>.1){
-      depth+=.016*bell(x-.103,.074)*bell(y-.442,.065)*bell(z-.12,.071);
+      depth+=.021*bell(x-.103,.074)*bell(y-.442,.065)*bell(z-.12,.071);
       depth+=.022*bell(x-.248,.063)*bell(y-.516,.073);
       depth+=.018*bell(arm-.165,.077)*bell(x-.305,.086)*bell(Math.abs(z)-.056,.058);
       depth+=.011*bell(arm-.366,.078)*bell(x-.434,.085);
-      depth+=.009*bell(x-.128,.06)*bell(y-.356,.111)*bell(z+.089,.064);
+      depth+=.015*bell(x-.128,.06)*bell(y-.356,.111)*bell(z+.089,.064);
     }else{
       depth+=.016*bell(y+.272,.138)*bell(axis,.114);
       depth+=.009*bell(y+.364,.059)*bell(axis+.04,.035)*bell(z-.052,.061);
@@ -79,7 +79,7 @@ export async function buildRig(scene){
   geo.setIndex(new T.BufferAttribute(new Uint16Array(bytes,offset+offset%2,indices),1));
   geo.computeVertexNormals();
   sculpt(geo);
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.49,metalness:.06});
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.61,metalness:.015});
   const highlight=athleteSurface(mat);
   const body=new T.SkinnedMesh(geo,mat);
   const bones=Array.from({length:13},()=>{
@@ -89,7 +89,7 @@ export async function buildRig(scene){
   body.normalizeSkinWeights();body.frustumCulled=false;
   scene.add(body);
   const eye=new T.SphereGeometry(.012,16,10);
-  const eyeMaterial=new T.MeshStandardMaterial({color:0x626164});
+  const eyeMaterial=new T.MeshStandardMaterial({color:0x3a2825});
   for(const sign of [-1,1]){
     const mesh=new T.Mesh(eye,eyeMaterial);
     const [x,y,z]=joints[6];
@@ -114,9 +114,10 @@ export async function buildRig(scene){
       set(offset,segment(arm,bend,shoulder,elbow));
       const forearm=segment(bend,palm,elbow,wrist);
       const handle=V([-.4*s,.49,.79]).transformDirection(forearm);
-      if(['pull','lowRow','deadlift','curl','bench','press','overhead','lateral','shrug'].includes(kind)){
+      if(['pull','lowRow','deadlift','curl','freeCurl','bench','decline','incline','press','overhead','shrug','smithSquat','squat','lateral','fly','reverse','row','parallelDip'].includes(kind)){
         const axis=difference(wrist,elbow).normalize();
-        const desired=V(['lateral','shrug'].includes(kind)?[0,0,1]:[-s,0,0]);
+        const desired=V(['shrug','parallelDip'].includes(kind)?[0,0,1]:
+          ['fly','reverse','row'].includes(kind)?[0,1,0]:[-s,0,0]);
         const across=desired.projectOnPlane(axis).normalize();
         const current=handle.clone().projectOnPlane(axis).normalize();
         // Keep the grip direction fixed through the rep, even past 90 degrees.
@@ -130,7 +131,7 @@ export async function buildRig(scene){
       set(offset+2,segment(leg,shin,hip,knee));
       set(offset+3,segment(shin,heel,knee,ankle));
       const foot=kind==='prone'?-1.57:kind==='toe'?-.46*p:['calf','seatedCalf'].includes(kind)?.42*p:
-        ['extension','legCurl'].includes(kind)?-Math.atan2(ankle[2]-knee[2],knee[1]-ankle[1]):kind==='legPress'?-1.22:0;
+        ['extension','legCurl'].includes(kind)?-Math.atan2(ankle[2]-knee[2],knee[1]-ankle[1]):kind==='legPress'?-1.55:kind==='sled'?-2.356:0;
       set(offset+4,rotateAt(heel,ankle,M().makeRotationX(foot)));
     }
   };

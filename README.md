@@ -16,17 +16,25 @@ Ouvrir [YFit](http://127.0.0.1:8088/). Le script crée les secrets locaux dans `
 
 ## Personnalisation
 
+Sur téléphone, le calendrier présente une semaine. Les flèches permettent de passer à la semaine précédente ou suivante. Toucher le nom du mois pour afficher toutes les dates et la légende. Pendant une séance, la flèche de retour donne accès au calendrier sans arrêter le chrono.
+
+En séance, le bouton « Mes exercices » sous la validation indique le nombre d’exercices terminés. Il permet de changer de machine en gardant les valeurs en cours de saisie tant que la page reste ouverte. Après trois séries ou une saisie cardio, le bouton principal propose le prochain exercice incomplet ou la fin de la séance. On peut toujours ajouter une série. Pendant le repos, « +15 s » prolonge le chrono et « Passer » redonne accès à la validation.
+
 Le soleil et la lune permettent de changer de thème. Le menu FR, TN ou EN choisit le français, le tounsi en Arabizi ou l’anglais. Ces préférences restent sur l’appareil.
 
-Le catalogue intègre 216 références dont 28 de cardio. La recherche combine les mots du nom, de la gamme et du groupe musculaire. Un cœur sur la fiche place la machine dans les favoris. « Mes réglages » garde une note par appareil, par exemple la position du siège.
+« Ma salle » regroupe 37 fiches identifiées à partir des photos de Bobigny. Une même station peut servir à plusieurs exercices, comme Pectoral et Reverse Fly. Le programme hebdomadaire et les 25 séances de musculation utilisent uniquement cette sélection. Les choix déjà enregistrés pour une date restent prioritaires.
 
-« Ajouter une machine » ouvre un formulaire avec photo, nom et muscle. Choisir Cardio pour utiliser le chrono et la distance sur cette machine. Les photos personnelles sont redimensionnées, réencodées en WebP et conservées dans PostgreSQL. Les fiches ajoutées sont accessibles dans la gamme Perso. Les données, préférences de machine et photos appartiennent au seul compte YFit.
+En local, le bouton appareil photo ouvre la vue de la salle associée à la fiche. Docker Compose monte le dossier `tsawer/` en lecture seule. Les JPEG sont exclus de Git, de l’image Docker et du cache hors connexion. Sans le dossier ou sur le site hébergé, la fiche utilise le visuel du catalogue. Le fichier `training/gym.py` associe chaque exercice au nom de son JPEG et définit les cinq exercices ajoutés.
+
+« Tout le catalogue » donne accès aux 221 références dont 28 de cardio. La recherche combine les mots du nom, de la gamme et du groupe musculaire. Un cœur sur la fiche place la machine dans les favoris. « Mes réglages » garde une note par appareil, par exemple la position du siège.
+
+Dans Machines, + sur téléphone ou « Ajouter une machine » sur ordinateur ouvre un formulaire avec photo, nom et muscle. Choisir Cardio pour utiliser le chrono et la distance sur cette machine. Les photos personnelles sont redimensionnées, réencodées en WebP et conservées dans PostgreSQL. Les fiches ajoutées sont accessibles dans la gamme Perso. Les données, préférences de machine et photos appartiennent au seul compte YFit.
 
 ## Plan, progression et export
 
 Dans le profil, « Ma semaine » affiche une proposition selon l’objectif et les jours cochés. On peut la vérifier avant de l’appliquer. La sélection démarre le jour même et laisse la priorité aux dates déjà personnalisées. Ce sont des modèles modifiables.
 
-« Machine occupée ? » affiche les appareils du même groupe musculaire, en privilégiant les favoris et les variantes du même nom. Choisir un remplacement modifie la séance de la date sélectionnée. L’historique des séries déjà faites est conservé.
+« Machine occupée ? » affiche les appareils du même groupe musculaire de « Ma salle », en privilégiant les favoris et les variantes du même nom. « Tout le catalogue » élargit la recherche. Choisir un remplacement modifie la séance de la date sélectionnée. L’historique des séries déjà faites est conservé.
 
 L’onglet Progrès montre les 15 dernières dates par machine et le meilleur résultat de tout le journal. Chaque point représente la charge maximale ou la distance cumulée de la journée. Les badges se calculent à partir des entrées réellement enregistrées. Le bouton CSV exporte les séries, les routines et les entrées cardio, sans les notes ni le suivi corporel.
 
@@ -48,11 +56,11 @@ En ligne, « Ajouter au journal » permet de saisir une série ou un passage car
 
 ## Démonstrations 3D et historique
 
-[Aperçu animé des élévations latérales](design/deltoides-3d.gif) · [Exemple d’historique sur données de test](design/historique-exercice.png)
+[Aperçu animé du Shoulder Press et du Low Row](design/machines-3d.webp) · [Exemple d’historique sur données de test](design/historique-exercice.png)
 
-Dans la fiche d’une machine ou pendant la séance, le mannequin joue un mouvement en boucle. Faire glisser le doigt horizontalement pour tourner autour du modèle. Les boutons permettent de mettre en pause, de changer de point de vue, d’agrandir la vue ou de revenir à la photo. Si la réduction des animations est activée sur l’appareil, appuyer sur lecture. Si WebGL est indisponible, la photo reste accessible.
+Dans la fiche d’une machine ou pendant la séance, le mannequin joue un mouvement en boucle. Faire glisser le doigt horizontalement pour tourner autour du modèle. Les boutons permettent de mettre en pause, de changer de point de vue, d’agrandir la vue ou de revenir à la photo. Si la réduction des animations est activée sur l’appareil, appuyer sur lecture. Si WebGL est indisponible, un mannequin simplifié reprend la même animation et les mêmes commandes avec Canvas.
 
-Les 216 références partagent 44 mouvements types. Le rouge indique les zones ciblées à titre illustratif. Les postes polyvalents et les machines personnelles montrent un exemple selon leur nom et leur catégorie. La géométrie des appareils et les réglages de siège restent schématiques. Les étapes guidées d’échauffement et de stretching ont également leur propre démonstration.
+Les 221 références partagent des mouvements et des modèles d’appareils par famille. Les poignées, leviers et appuis suivent le mannequin. Une boucle de musculation dure 2,56 s, contre 1,32 s pour le cardio hors rameur. Ces durées concernent uniquement l’animation. Le bouton de vitesse permet de choisir 1×, 1,25×, 1,5× ou 0,75× sans changer les chronos. Le rouge indique les zones ciblées à titre illustratif. Les postes polyvalents et les machines personnelles montrent un exemple selon leur nom et leur catégorie. La géométrie des appareils et les réglages de siège restent schématiques. Les étapes guidées d’échauffement et de stretching ont également leur propre démonstration.
 
 Sous les commandes, l’historique regroupe les séries par date. Le graphique compare les 15 dernières dates d’activité sur cet appareil. Pour la musculation, choisir la charge maximale ou la somme des produits charge × répétitions. Pour le cardio, choisir la distance totale ou le temps cumulé. Le record porte sur toutes les dates. Les données proviennent du journal.
 
@@ -66,17 +74,17 @@ Dans Machines, toucher « Tous les muscles » et sélectionner les zones de face
 
 ## Bibliothèque de séances
 
-« Choisir un workout » ouvre [six familles](design/workouts.png) de cinq séances. Les 25 séances de musculation couvrent les pectoraux et triceps, le dos et les biceps, les jambes, les épaules et abdos, et le corps entier. Chaque [fiche](design/workout-pecs.png) présente les muscles principaux, les machines dans l’ordre et des repères de séries et de repos. Toucher une ligne pour voir le mouvement. Les valeurs de saisie reprennent la dernière série lorsqu’elle existe.
+« Workouts » ouvre [six familles](design/workouts.png) de cinq séances. Les 25 séances de musculation couvrent les pectoraux et triceps, le dos et les biceps, les jambes, les épaules et abdos, et le corps entier. Chaque [fiche](design/workout-pecs.png) présente les muscles principaux, les machines dans l’ordre et des repères de séries et de repos. Toucher une ligne pour voir le mouvement. Les valeurs de saisie reprennent la dernière série lorsqu’elle existe.
 
 Choisir une date puis « Planifier » pour remplacer le programme du jour en conservant les séries et la semaine type. Cette opération nécessite une connexion. « Démarrer la séance » applique aussi le programme. Les cinq routines de stretching ciblent le bas du corps et se lancent directement ou après une séance.
 
-L’échauffement guidé dure de 5 min 15 à 6 min selon le groupe. Il est possible de le passer. Après chaque décompte, appuyer sur « Suivant » quand on est prêt. Fermer la fenêtre annule la routine en cours. Terminer enregistre le temps effectué hors pauses, séparément des séries, dans le journal et le CSV.
+La [carte du jour](design/accueil-echauffement.png) donne accès à [« Échauffement »](design/echauffement-epaules.png) et « Exercices 3D » sur ordinateur et téléphone. Les démonstrations sont consultables sans lancer le chrono. L’échauffement de départ tient compte des muscles des exercices sélectionnés, y compris après une modification manuelle. Par exemple, « Épaules & abdos » propose des cercles d’épaules et de bras, des élévations de bras et deux mouvements du buste. Il est possible de le passer. Après chaque décompte, appuyer sur « Suivant » quand on est prêt. Fermer la fenêtre annule la routine en cours. Terminer enregistre le temps effectué hors pauses, séparément des séries, dans le journal et le CSV.
 
 Les mouvements s’inspirent des fiches du NHS sur [l’échauffement](https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/) et [les étirements](https://www.nhs.uk/live-well/exercise/how-to-stretch-after-exercising/).
 
 ## Pendant la séance
 
-- Le crayon sur la carte du jour change le groupe musculaire, pour cette date ou chaque semaine à compter de cette date. Une modification ponctuelle a priorité sur le cycle hebdomadaire.
+- « Organiser » puis « Groupes » change le groupe musculaire, pour cette date ou chaque semaine à compter de cette date. Une modification ponctuelle a priorité sur le cycle hebdomadaire.
 - Le bouton Modifier dans Au programme permet de choisir les machines du jour. Le calendrier affiche une coche après la première saisie. Les groupes et objectifs de départ sont des exemples modifiables.
 - La fiche d’une machine dans le catalogue montre la photo, les dernières séries et les actions pour l’ajouter ou démarrer. Les charges débutent à zéro et reprennent les dernières valeurs enregistrées.
 - Valider une série sauvegarde le poids et les répétitions puis lance le repos. Le compte à rebours continue à partir de l’heure de fin enregistrée. L’écran verrouillé ne déclenche pas d’alerte système.
@@ -105,4 +113,4 @@ Après une période d’inactivité, le premier démarrage peut être plus lent.
 
 ## Images et polices
 
-Le catalogue contient 135 références Technogym, 77 Hammer Strength et 4 Life Fitness. Les références du club restent à vérifier sur place. Les visuels de démonstration sont issus des catalogues [Pedan](https://www.pedan.dk/product-line/selection/) et [Life Fitness](https://www.lifefitness.com/en-us/catalog/strength-training/plate-loaded), de [Northern Fitness](https://www.northernfitness.ca/cdn/shop/files/excite-live-run-color-versions-meteor-black.jpg?v=1762441212) et d’[Unsplash](https://images.unsplash.com/photo-1645364630310-aca018b495cc). Avant publication, valider les droits de réutilisation ou remplacer les images par des photos personnelles. Les photos WebP sont dans `static/machines/` et leurs identifiants dans `training/catalog.py` et `training/equipment.json`. Ce dernier répertorie les pages sources des références ajoutées. Voir [la liste des améliorations](TODO.md). Les polices DM Sans et Barlow Condensed sont fournies avec leurs licences dans `static/fonts/`.
+Le catalogue initial contient 135 références Technogym, 77 Hammer Strength et 4 Life Fitness. Les cinq fiches supplémentaires utilisent des vignettes du mannequin 3D de YFit. Les visuels de démonstration sont issus des catalogues [Pedan](https://www.pedan.dk/product-line/selection/) et [Life Fitness](https://www.lifefitness.com/en-us/catalog/strength-training/plate-loaded), de [Northern Fitness](https://www.northernfitness.ca/cdn/shop/files/excite-live-run-color-versions-meteor-black.jpg?v=1762441212) et d’[Unsplash](https://images.unsplash.com/photo-1645364630310-aca018b495cc). Avant publication, valider les droits de réutilisation ou remplacer les images par des photos personnelles. Les photos WebP sont dans `static/machines/` et leurs identifiants dans `training/catalog.py` et `training/equipment.json`. Ce dernier répertorie les pages sources des références ajoutées. Voir [la liste des améliorations](TODO.md). Les polices DM Sans et Barlow Condensed sont fournies avec leurs licences dans `static/fonts/`.

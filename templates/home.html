@@ -7,7 +7,7 @@
     <div class="tools">
       <button class="square theme" type="button" data-go="theme"></button>
       <select class="language" aria-label="Langue" id="language"><option value="fr">FR</option><option value="tn">TN</option><option value="en">EN</option></select>
-    <button class="profile" data-go="profile"><span class="avatar">Y</span> Yessin <span id="chevron"></span></button>
+      <button class="profile" data-go="profile" aria-label="Yessin"><span class="avatar">Y</span><span class="profile-name">Yessin</span><span id="chevron"></span></button>
     </div>
   </div>
 </header>
@@ -20,5 +20,18 @@
 {{ config|json_script:"config" }}
 {{ data|json_script:"data" }}
 <noscript>Active JavaScript pour ouvrir YFit.</noscript>
+<script>
+  // An installed phone app can still be serving yesterday's modules on first load.
+  // Only refresh on an upgrade before the user has interacted with this page.
+  if (navigator.serviceWorker?.controller && navigator.onLine) {
+    let untouched = true;
+    for (const event of ['pointerdown', 'keydown', 'input']) {
+      window.addEventListener(event, () => { untouched = false }, {once: true, capture: true});
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (untouched && !document.hidden && performance.now() < 15000) location.reload();
+    }, {once: true});
+  }
+</script>
 <script src="/static/app.js" type="module"></script>
 {% endblock %}
