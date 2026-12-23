@@ -50,15 +50,15 @@ export function badges(days) {
 }
 
 export function exportLog(data, machines) {
-  const rows=[['date','id','machine','range','muscle','kg','reps','rest_s','cardio_s','speed_kmh','incline_pct','distance_km','routine_s']];
+  const rows=[['date','id','machine','range','muscle','kg','reps','rest_s','cardio_s','speed_kmh','incline_pct','distance_km','calories_kcal','routine_s']];
   for(const date of Object.keys(data.days).sort()){
     for(const entry of data.days[date].entries){
       const [name,muscle,range]=machines[entry.machine];
       rows.push([date,entry.id,name,range,muscle,entry.kg,entry.reps,entry.rest,
-        entry.seconds,entry.speed,entry.slope,entry.km,null]);
+        entry.seconds,entry.speed,entry.slope,entry.km,entry.kcal,null]);
     }
     for(const r of data.days[date].routines||[]){
-      rows.push([date,r.id,r.kind,'routine',null,null,null,null,null,null,null,null,r.seconds]);
+      rows.push([date,r.id,r.kind,'routine',null,null,null,null,null,null,null,null,null,r.seconds]);
     }
   }
   const cell=value=>{

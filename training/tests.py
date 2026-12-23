@@ -135,11 +135,24 @@ class TrainingTests(TestCase):
         self.post("start", machine="runner")
         self.post("run")
         self.post("finish", 400)
-        self.post("cardio", seconds=600, speed=6, slope=2, km=1)
+        self.post("cardio", seconds=600, speed=6, slope=2, km=1, kcal=84)
         self.post("finish")
         entry = Entry.objects.get()
-        self.assertEqual((entry.seconds, entry.km, entry.slope), (600, 1, 2))
+        self.assertEqual((entry.seconds, entry.km, entry.slope, entry.kcal), (600, 1, 2, 84))
         self.assertIsNone(entry.day.treadmill)
+
+    def test_treadmill_calories_are_optional_and_validated(self):
+        self.post("start", machine="runner")
+        self.post("cardio", seconds=300, speed=6, slope=0, km=.5)
+        self.assertIsNone(Entry.objects.get().kcal)
+        for value in (-1, 10001, 1.5, "80"):
+            self.post("cardio", 400, seconds=300, speed=6, slope=0, km=.5, kcal=value)
+        self.assertEqual(Entry.objects.count(), 1)
+        entry = Entry.objects.get()
+        self.post("log", id=entry.pk, machine="runner", seconds=300, speed=6,
+                  slope=0, km=.5, kcal=42)
+        entry.refresh_from_db()
+        self.assertEqual(entry.kcal, 42)
 
     def test_invalid_requests_do_not_write(self):
         self.post("custom", 400, machines=["unknown"])

@@ -118,8 +118,9 @@ def log_entry(day, data):
         entry.speed = number(data, "speed", 0, 50)
         entry.km = number(data, "km", 0, 500)
         entry.slope = number(data, "slope", -10, 50)
+        entry.kcal = number(data, "kcal", 0, 10000, True) if data.get("kcal") is not None else None
     else:
-        entry.seconds = entry.speed = entry.km = entry.slope = None
+        entry.seconds = entry.speed = entry.km = entry.slope = entry.kcal = None
         entry.kg = number(data, "kg", 0, 2000)
         entry.reps = number(data, "reps", 1, 999, True)
         entry.rest = number(data, "rest", 0, 900, True)
@@ -264,7 +265,8 @@ def update(data):
             seconds = number(data, "seconds", 1, 86400, True)
             speed = number(data, "speed", 0, 50)
             day.entries.create(machine=day.current, seconds=seconds, speed=speed,
-                               km=number(data, "km", 0, 500), slope=number(data, "slope", -10, 50))
+                               km=number(data, "km", 0, 500), slope=number(data, "slope", -10, 50),
+                               kcal=number(data, "kcal", 0, 10000, True) if data.get("kcal") is not None else None)
             day.treadmill = None
         else:
             raise Invalid("Action indisponible.")

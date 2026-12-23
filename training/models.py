@@ -36,6 +36,7 @@ class Entry(models.Model):
     speed = models.FloatField(null=True)
     slope = models.FloatField(null=True)
     km = models.FloatField(null=True)
+    kcal = models.PositiveIntegerField(null=True)
 
     class Meta:
         ordering = ["id"]

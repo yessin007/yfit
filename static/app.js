@@ -60,7 +60,7 @@ const previous = m => {
   const k = Object.keys(data.days).sort().reverse().find(d=>d<selected && records(m,d).length);
   return k && {date:k,entry:records(m,k).at(-1)};
 };
-const summary = e => cardio(e.machine)?`${duration(e.seconds)} · ${e.km} km`:`${e.kg} kg × ${e.reps}`;
+const summary = e => cardio(e.machine)?`${duration(e.seconds)} · ${e.km} km${e.kcal==null?'':' · '+e.kcal+' kcal'}`:`${e.kg} kg × ${e.reps}`;
 const btn = (go,html,cls='',aria='') => `<button type="button" class="${cls}" data-go="${go}" ${aria?`aria-label="${aria}"`:''}>${html}</button>`;
 const escape = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const cardio = m => machines[m][1]==='Cardio';
@@ -491,6 +491,7 @@ function logEditor(k,id){
     const m=fields.machine.value,e=entry?.machine===m?entry:{};
     form.querySelector('.log-fields').innerHTML=cardio(m)?
       timeFields(e.seconds??600)+logField('km','Distance (km)',e.km??0,0,500,true)+
+      (treadmill(m)?logField('kcal','Calories (kcal)',e.kcal??'',0,10000,false,true):'')+
       logField('speed','Vitesse (km/h)',e.speed??0,0,50,true)+logField('slope','Pente (%)',e.slope??0,-10,50,true):
       logField('kg','Poids (kg)',e.kg??0,0,2000,true)+logField('reps','Répétitions',e.reps??10,1,999)+
       logField('rest','Repos (s)',e.rest??defaultRest,0,900);
@@ -522,7 +523,8 @@ function logEditor(k,id){
     event.preventDefault();
     if(!chosen)return;
     const machine=fields.machine.value,date=fields.date.value;
-    const values=cardio(machine)?{seconds:readTime(fields),km:+fields.km.value,speed:+fields.speed.value,slope:+fields.slope.value}:
+    const values=cardio(machine)?{seconds:readTime(fields),km:+fields.km.value,speed:+fields.speed.value,slope:+fields.slope.value,
+      kcal:fields.kcal?.value===''||!fields.kcal?null:+fields.kcal.value}:
       {kg:+fields.kg.value,reps:+fields.reps.value,rest:+fields.rest.value};
     if(await request('log',{date,machine,...values,id,requestId:crypto.randomUUID()})){
       modal.close();render();notice(t('Journal mis à jour.'));
@@ -530,8 +532,8 @@ function logEditor(k,id){
     }
   };
 }
-function logField(name,title,value,min,max,decimal=false){
-  return `<label>${t(title)}<input name="${name}" type="number" inputmode="${decimal?'decimal':'numeric'}" step="${decimal?'any':1}" min="${min}" max="${max}" value="${value}" required></label>`;
+function logField(name,title,value,min,max,decimal=false,optional=false){
+  return `<label>${t(title)}<input name="${name}" type="number" inputmode="${decimal?'decimal':'numeric'}" step="${decimal?'any':1}" min="${min}" max="${max}" value="${value}" ${optional?'':'required'}></label>`;
 }
 function timeFields(s){
   return logField('minutes','Durée (min)',Math.floor(s/60),0,1440)+logField('seconds','Secondes',s%60,0,59);
@@ -577,6 +579,18 @@ function journal(){
 
 const drafts=new Map();
 const draftStorage='yfit.session-draft.v1';
+const preWorkoutStorage='yfit.pre-workout.v1';
+let preWorkoutStep;
+try{preWorkoutStep=JSON.parse(sessionStorage.getItem(preWorkoutStorage))}catch{}
+const preWorkoutTarget=()=>preWorkoutStep?.date===selected?preWorkoutStep.machine:'';
+function setPreWorkoutTarget(machine){
+  preWorkoutStep={date:selected,machine};
+  try{sessionStorage.setItem(preWorkoutStorage,JSON.stringify(preWorkoutStep))}catch{}
+}
+function clearPreWorkoutTarget(){
+  preWorkoutStep=undefined;
+  try{sessionStorage.removeItem(preWorkoutStorage)}catch{}
+}
 function saveDraft(){
   if(!draft||!day().started)return;
   try{sessionStorage.setItem(draftStorage,JSON.stringify({date:selected,machine:day().current,values:draft,at:Date.now()}))}catch{}
@@ -587,7 +601,7 @@ function initDraft(){
   const key=selected+':'+m;
   if(!drafts.has(key)){
     const values={machine:m,kg:e?.kg??0,reps:e?.reps??10,
-      rest:records(m).at(-1)?.rest??defaultRest,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:''};
+      rest:records(m).at(-1)?.rest??defaultRest,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:'',kcal:''};
     try{
       const saved=JSON.parse(sessionStorage.getItem(draftStorage));
       if(saved?.date===selected&&saved.machine===m&&Date.now()-saved.at<86400000)
@@ -599,7 +613,7 @@ function initDraft(){
 }
 const fields={
   kg:['Poids (kg)',2.5,0,2000], reps:['Répétitions',1,1,999],rest:['Repos (s)',15,0,900],
-  speed:['Vitesse (km/h)',0.5,0,50],slope:['Pente (%)',0.5,-10,50],minutes:['Durée (min)',1,0.01,1440],km:['Distance (km)',0.1,0,500]
+  speed:['Vitesse (km/h)',0.5,0,50],slope:['Pente (%)',0.5,-10,50],minutes:['Durée (min)',1,0.01,1440],km:['Distance (km)',0.1,0,500],kcal:['Calories (kcal)',10,0,10000]
 };
 function readWeight(input){
   const value=input.value.trim().replace(',','.');
@@ -625,7 +639,7 @@ function field(k){
   const [key,step,min,max]=fields[k],name=t(key);
   if(k==='kg')return weightField(name,step);
   return `<div class="field"><label for="${k}">${name}</label>${btn('less:'+k,icon('minus'),'square',t('Réduire')+' '+name)}
-    <input id="${k}" data-field="${k}" type="number" step="${['reps','rest'].includes(k)?1:'any'}" inputmode="${['reps','rest'].includes(k)?'numeric':'decimal'}" min="${min}" max="${max}" value="${draft[k]}" placeholder="Auto" ${k==='km'?'':'required'}>
+    <input id="${k}" data-field="${k}" type="number" step="${['reps','rest','kcal'].includes(k)?1:'any'}" inputmode="${['reps','rest','kcal'].includes(k)?'numeric':'decimal'}" min="${min}" max="${max}" value="${draft[k]}" placeholder="${k==='kcal'?t('Depuis le tapis'):'Auto'}" ${['km','kcal'].includes(k)?'':'required'}>
     ${btn('more:'+k,icon('plus'),'square',t('Augmenter')+' '+name)}</div>`;
 }
 let lockUntil=0;
@@ -652,21 +666,24 @@ function workout(){
 function workInputs(m,flow){
   const d=day(),run=cardio(m),n=flow.logged(m);
   const latest=records(m).at(-1);
-  const next=flow.next,done=flow.complete(m)&&!d.treadmill;
-  const inputKeys=run?['speed',...(treadmill(m)?['slope']:[]),...(!d.treadmill?['minutes']:[]),'km']:['kg','reps','rest'];
-  const advance=next?btn('open:'+next,'<span>'+t('Suivant')+' · '+model(next)+'</span>'+icon('arrow',17),'primary advance'):
+  const warmNext=treadmill(m)&&n&&!d.treadmill&&preWorkoutTarget();
+  const next=flow.next,done=Boolean(warmNext)||(flow.complete(m)&&!d.treadmill);
+  const inputKeys=run?['speed',...(treadmill(m)?['slope']:[]),...(!d.treadmill?['minutes']:[]),'km',...(treadmill(m)?['kcal']:[])]:['kg','reps','rest'];
+  const advance=warmNext?btn('warmup-next',icon('clock',17)+t('Continuer vers l’échauffement'),'primary advance'):
+    next?btn('open:'+next,'<span>'+t('Suivant')+' · '+model(next)+'</span>'+icon('arrow',17),'primary advance'):
     btn('finish',icon('check')+t('Terminer la séance'),'primary');
   const save=run?(treadmill(m)?t('Enregistrer le tapis'):t('Enregistrer le cardio')):t('Valider la série')+' '+(n+1)+' / '+flow.target(m);
   const extra=run?t('Ajouter un cardio'):t('Ajouter une série');
   return `
     ${run?`<div class="row runbar">${d.treadmill?`<b id="runTime"></b>${btn('cancel',t('Annuler le chrono'),'link')}`:btn('run',icon('play',16)+(treadmill(m)?t('Chronométrer le tapis'):t('Chronométrer le cardio')),'secondary')} </div>`:''}
     <div class="panel controls">${inputKeys.map(field).join('')}</div>
-    ${run?`<p class="muted info">${t('Distance calculée selon la vitesse ou saisie depuis le tapis.')}</p>`:
+    ${run?`<p class="muted info">${t('Distance calculée selon la vitesse ou saisie depuis le tapis.')}${treadmill(m)?' '+t('Recopie les calories affichées sur le tapis.'):''}</p>`:
       `<div id="countdown" hidden>
         <span>${t('Repos')} <b id="left"></b></span>
         ${btn('extra','+15 s','timer-key')}${btn('skip',t('Passer')+icon('next',16),'timer-key')}
       </div>`}
     <div class="validate">${done?advance:btn(run?'cardio':'set',icon('check')+save,'primary')}</div>
+    ${latest&&treadmill(m)?`<div class="treadmill-result"><div><b>${duration(latest.seconds)}</b><small>${t('Durée')}</small></div><div><b>${latest.km} km</b><small>${t('Distance')}</small></div><div><b>${latest.kcal??'—'}</b><small>kcal</small></div></div>`:''}
     ${latest&&navigator.onLine&&!pending.length?btn('undo-last:'+latest.id,icon('rotate',16)+t('Annuler la dernière saisie'),'undo-last'):''}
     <div class="work-links row">
       ${btn('work-list',icon('list',16)+t('Mes exercices')+(program().length?' <b>'+flow.finished+'/'+program().length+'</b>':''),'action-key queue')}
@@ -819,6 +836,16 @@ function offerRoutine(machine){
   routinePicker(show,chosen=>guided(chosen,proceed),proceed,kind);
   modal.scrollTop=0;
 }
+function offerPreWorkout(machine){
+  const saved=day().entries.find(e=>treadmill(e.machine));
+  if(saved){offerRoutine(machine);return}
+  show(t('Avant la séance'),`<div class="pre-workout-steps">
+    <div><b>1</b><span><strong>${t('Tapis de course')}</strong><small>${t('Durée, distance et calories')}</small></span></div>
+    <div><b>2</b><span><strong>${t('Échauffement')}</strong><small>${t('Adapté à la séance du jour')}</small></span></div>
+    <div><b>3</b><span><strong>${t('Exercices')}</strong></span></div>
+  </div>${btn('pre-run:'+machine,icon('play',17)+t('Commencer par le tapis'),'primary')}
+  ${btn('pre-skip:'+machine,t('Passer le tapis'),'link pre-skip')}`);
+}
 async function openMachine(m,ready=false){
   if(selected>data.today){
     show(model(m),demo(m)+`<p>${t(machines[m][1])} · ${label(selected)}</p>`+btn('custom',t('Modifier cette séance'),'primary'));
@@ -827,13 +854,19 @@ async function openMachine(m,ready=false){
   if(active() && active()!==selected){
     show(t('Séance en cours'),`<p class="cap">${label(active())}</p>${btn('resume',t('Reprendre la séance'),'primary')}`);return;
   }
-  if(day().started&&m===day().current){initDraft();go('work');return}
-  if(!day().started&&!ready){offerRoutine(m);return}
+  if(day().started&&m===day().current){
+    if(m===preWorkoutTarget())clearPreWorkoutTarget();
+    initDraft();go('work');return;
+  }
+  if(!day().started&&!ready){offerPreWorkout(m);return}
   if(day().treadmill && m!==day().current){
     notice(t('Enregistre ou annule le cardio avant de changer de machine.'));
     initDraft();go('work');return;
   }
-  if(await request('start',{machine:m})){initDraft();go('work')}
+  if(await request('start',{machine:m})){
+    if(m===preWorkoutTarget())clearPreWorkoutTarget();
+    initDraft();go('work');
+  }
 }
 async function handle(action,a,b){
   if(busy)return;
@@ -843,8 +876,21 @@ async function handle(action,a,b){
   if(action==='work-list'){workList();return}
   if(action==='day-demos'){dayDemos();return}
   if(action==='warmup'){
-    if(selected>data.today||active())dayDemos();
+    if(selected>data.today)dayDemos();
+    else if(day().treadmill)notice(t('Enregistre ou annule le cardio avant de changer de machine.'));
+    else if(!day().started&&!day().entries.some(e=>treadmill(e.machine)))offerPreWorkout(a);
     else offerRoutine(a);
+    return;
+  }
+  if(action==='pre-run'){
+    setPreWorkoutTarget(a);modal.close();await openMachine('runner',true);return;
+  }
+  if(action==='pre-skip'){
+    clearPreWorkoutTarget();offerRoutine(a);return;
+  }
+  if(action==='warmup-next'){
+    const target=preWorkoutTarget();
+    if(target)offerRoutine(target);
     return;
   }
   if(action==='sync'){
@@ -1006,12 +1052,13 @@ async function handle(action,a,b){
     if(action==='cardio'&&day().treadmill&&runningSeconds()<1)return;
     if(action==='set')readWeight($('#kg'));
     if([...app.querySelectorAll('input')].some(e=>!e.reportValidity()))return;
-    const {kg,reps,rest,speed,slope,minutes,km}=draft;
+    const {kg,reps,rest,speed,slope,minutes,km,kcal}=draft;
     if(action==='set'&&rest>0)prepareRestSound();
     const seconds=day().treadmill?runningSeconds():Math.round(minutes*60);
-    const payload=action==='set'?{kg,reps,rest,machine:day().current}:{speed,slope,seconds,km:km===''?speed*seconds/3600:km};
+    const payload=action==='set'?{kg,reps,rest,machine:day().current}:{speed,slope,seconds,km:km===''?speed*seconds/3600:km,
+      kcal:kcal===''?null:kcal};
     if(await request(action,payload)){
-      if(action==='cardio'){draft.km='';saveDraft();notice(t('Cardio enregistré.'))}
+      if(action==='cardio'){draft.km='';draft.kcal='';saveDraft();notice(t('Cardio enregistré.'))}
       refreshLog();
       lockUntil=performance.now()+380;
       const last=$('.saved .record:last-child');
@@ -1107,7 +1154,7 @@ async function handle(action,a,b){
       ${btn('close',t('Continuer'),'link continue')}`);return;
   }
   if((action==='confirm'||action==='finish-stretch')&&await request('finish')){
-    drafts.clear();clearDraft();modal.close();go('history');
+    drafts.clear();clearDraft();clearPreWorkoutTarget();modal.close();go('history');
     if(action==='finish-stretch')offerRoutine();
   }
 }

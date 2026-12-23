@@ -42,8 +42,10 @@ export function offlineResult(data, action, machines){
     case 'run':d.treadmill=d.treadmill||at;d.restUntil=null;break;
     case 'cancel':d.treadmill=null;break;
     case 'cardio':
-      if(!isCardio||action.seconds<1||action.seconds>86400||action.km>500)return null;
-      d.entries.push({id,machine,km:Number(action.km.toFixed(2)),speed:action.speed,slope:action.slope,seconds:action.seconds});
+      if(!isCardio||action.seconds<1||action.seconds>86400||action.km>500||
+        (action.kcal!=null&&(!Number.isInteger(action.kcal)||action.kcal<0||action.kcal>10000)))return null;
+      d.entries.push({id,machine,km:Number(action.km.toFixed(2)),speed:action.speed,slope:action.slope,seconds:action.seconds,
+        ...(action.kcal==null?{}:{kcal:action.kcal})});
       d.treadmill=null;
       break;
     default:return null;
