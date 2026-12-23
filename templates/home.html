@@ -29,7 +29,8 @@
       window.addEventListener(event, () => { untouched = false }, {once: true, capture: true});
     }
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (untouched && !document.hidden && performance.now() < 15000) location.reload();
+      if (untouched && !document.hidden && !document.body.classList.contains('training') &&
+          performance.now() < 15000) location.reload();
     }, {once: true});
   }
 </script>

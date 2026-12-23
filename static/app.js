@@ -34,6 +34,7 @@ let monthExpanded=matchMedia('(min-width:761px)').matches;
 let reportMode='month',reportMonth=data.today.slice(0,7),bodyField='kg';
 let focusMachine='',progressTab='lifts',photoDates=[];
 let page = 'calendar', busy = false, filter = [], term = '', draft, noticeTimeout;
+let updateAvailable=false;
 const currentTime = () => Date.now()+offset;
 const pad = n => String(n).padStart(2,'0');
 const key = dt => `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
@@ -194,7 +195,7 @@ function startSync(){
   window.addEventListener('offline',syncStatus);
   $('#logout').addEventListener('submit',e=>{
     if(pending.length){e.preventDefault();notice(t('En attente de synchronisation'));return}
-    clearCopy();
+    clearCopy();clearDraft();
   });
   if(navigator.onLine&&(pending.length||$('#offline-shell')))reconnect();
   setInterval(()=>{if(pending.length&&!syncError&&navigator.onLine)reconnect()},30000);
@@ -215,6 +216,7 @@ function render(scroll=false){
   app.innerHTML=resume+({calendar:dashboard,machines:catalog,history:journal,progress,work:workout}[page]());
   if(page==='machines')$('#search').value=term;
   tick();
+  if(page==='work')$('#app-update')?.remove();else offerUpdate();
   if(scroll)window.scrollTo(0,0);
 }
 function weekDates(){
@@ -463,7 +465,8 @@ function newMachine(){
 function logEditor(k,id){
   const entry=day(k).entries.find(e=>e.id===id);
   if(id&&!entry)return;
-  const ids=Object.keys(machines).sort((a,b)=>gymFirst(a,b)||machines[a][0].localeCompare(machines[b][0]));
+  const ids=[...(gym?.ids||[]).filter(m=>machines[m]),
+    ...Object.keys(machines).filter(m=>!inGym(m)).sort((a,b)=>machines[a][0].localeCompare(machines[b][0]))];
   const first=entry?.machine||day(k).entries.at(-1)?.machine||day(k).machines?.[0]||plans[group(k)][3][0]||'runner';
   let muscle=entry?machines[first][1]:'',chosen=entry?first:'',all=!gym||!inGym(first)&&Boolean(entry);
   const parts=[...new Set(Object.values(machines).map(machine=>machine[1]))];
@@ -573,11 +576,25 @@ function journal(){
 }
 
 const drafts=new Map();
+const draftStorage='yfit.session-draft.v1';
+function saveDraft(){
+  if(!draft||!day().started)return;
+  try{sessionStorage.setItem(draftStorage,JSON.stringify({date:selected,machine:day().current,values:draft,at:Date.now()}))}catch{}
+}
+function clearDraft(){try{sessionStorage.removeItem(draftStorage)}catch{}}
 function initDraft(){
   const m=day().current,e=records(m).at(-1)||previous(m)?.entry;
   const key=selected+':'+m;
-  if(!drafts.has(key))drafts.set(key,{machine:m,kg:e?.kg??0,reps:e?.reps??10,
-    rest:records(m).at(-1)?.rest??defaultRest,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:''});
+  if(!drafts.has(key)){
+    const values={machine:m,kg:e?.kg??0,reps:e?.reps??10,
+      rest:records(m).at(-1)?.rest??defaultRest,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:''};
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(draftStorage));
+      if(saved?.date===selected&&saved.machine===m&&Date.now()-saved.at<86400000)
+        for(const name of Object.keys(values))if(name in saved.values)values[name]=saved.values[name];
+    }catch{}
+    drafts.set(key,values);
+  }
   draft=drafts.get(key);
 }
 const fields={
@@ -634,6 +651,7 @@ function workout(){
 }
 function workInputs(m,flow){
   const d=day(),run=cardio(m),n=flow.logged(m);
+  const latest=records(m).at(-1);
   const next=flow.next,done=flow.complete(m)&&!d.treadmill;
   const inputKeys=run?['speed',...(treadmill(m)?['slope']:[]),...(!d.treadmill?['minutes']:[]),'km']:['kg','reps','rest'];
   const advance=next?btn('open:'+next,'<span>'+t('Suivant')+' · '+model(next)+'</span>'+icon('arrow',17),'primary advance'):
@@ -649,6 +667,7 @@ function workInputs(m,flow){
         ${btn('extra','+15 s','timer-key')}${btn('skip',t('Passer')+icon('next',16),'timer-key')}
       </div>`}
     <div class="validate">${done?advance:btn(run?'cardio':'set',icon('check')+save,'primary')}</div>
+    ${latest&&navigator.onLine&&!pending.length?btn('undo-last:'+latest.id,icon('rotate',16)+t('Annuler la dernière saisie'),'undo-last'):''}
     <div class="work-links row">
       ${btn('work-list',icon('list',16)+t('Mes exercices')+(program().length?' <b>'+flow.finished+'/'+program().length+'</b>':''),'action-key queue')}
       ${done?btn(run?'cardio':'set',icon('plus',15)+extra,'link'):
@@ -980,7 +999,7 @@ async function handle(action,a,b){
       if(input.value&&!input.reportValidity())return;
     }
     input.value=Math.min(max,Math.max(min,Number((Number(a==='kg'?draft.kg:input.value)+(action==='less'?-step:step)).toFixed(2))));
-    draft[a]=Number(input.value);return;
+    draft[a]=Number(input.value);saveDraft();return;
   }
   if(action==='set'||action==='cardio'){
     if(action==='set'&&day().restUntil>currentTime())return;
@@ -992,11 +1011,18 @@ async function handle(action,a,b){
     const seconds=day().treadmill?runningSeconds():Math.round(minutes*60);
     const payload=action==='set'?{kg,reps,rest,machine:day().current}:{speed,slope,seconds,km:km===''?speed*seconds/3600:km};
     if(await request(action,payload)){
-      if(action==='cardio'){draft.km='';notice(t('Cardio enregistré.'))}
+      if(action==='cardio'){draft.km='';saveDraft();notice(t('Cardio enregistré.'))}
       refreshLog();
       lockUntil=performance.now()+380;
       const last=$('.saved .record:last-child');
       if(last)last.classList.add('just-saved');
+    }
+    return;
+  }
+  if(action==='undo-last'){
+    const latest=records(day().current).at(-1);
+    if(latest?.id===Number(a)&&await request('remove',{id:latest.id})){
+      refreshLog();notice(t('Dernière saisie annulée.'));
     }
     return;
   }
@@ -1081,7 +1107,7 @@ async function handle(action,a,b){
       ${btn('close',t('Continuer'),'link continue')}`);return;
   }
   if((action==='confirm'||action==='finish-stretch')&&await request('finish')){
-    drafts.clear();modal.close();go('history');
+    drafts.clear();clearDraft();modal.close();go('history');
     if(action==='finish-stretch')offerRoutine();
   }
 }
@@ -1121,6 +1147,7 @@ document.addEventListener('input',e=>{
   const input=e.target;
   if(input.id==='kg')readWeight(input);
   else if(input.dataset.field)draft[input.dataset.field]=input.value===''?'':Number(input.value);
+  if(input.dataset.field)saveDraft();
   if(input.id==='focus-machine'){focusMachine=input.value;render();return}
   if(input.dataset.side!==undefined){
     photoDates[Number(input.dataset.side)]=input.value;
@@ -1161,7 +1188,23 @@ if(active()){selected=active();page='work';initDraft()}
 render();
 setInterval(tick,500);
 startSync();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+function offerUpdate(){
+  if(!updateAvailable||page==='work'||$('#app-update'))return;
+  const banner=document.createElement('div');
+  banner.id='app-update';banner.setAttribute('role','status');
+  banner.innerHTML=`<span>${t('Nouvelle version disponible')}</span><button class="primary" type="button">${t('Actualiser')}</button><button class="square" type="button" aria-label="${t('Fermer')}">${icon('close',17)}</button>`;
+  document.body.append(banner);
+  banner.querySelector('.primary').onclick=()=>location.reload();
+  banner.querySelector('.square').onclick=()=>{updateAvailable=false;banner.remove()};
+}
+if('serviceWorker' in navigator){
+  const controlled=Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!controlled||!navigator.onLine)return;
+    updateAvailable=true;offerUpdate();
+  });
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
 
 function progress(){
   const trained=[...new Set(Object.keys(data.days).sort().reverse().flatMap(k=>day(k).entries.map(e=>e.machine)))];

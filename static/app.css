@@ -116,6 +116,10 @@ dialog .primary,dialog .secondary,dialog .danger{width:100%;margin-top:12px}
 .choice input:not(:first-child){margin-left:auto}
 .choices{max-height:54dvh;overflow:auto;overscroll-behavior:contain}
 #notice{pointer-events:none;position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:90%;width:max-content;background:#fff;color:#161719;font-size:14px;font-weight:700;border-radius:15px;padding:14px 20px;box-shadow:0 4px 24px #0006;z-index:10}
+#app-update{position:fixed;z-index:20;bottom:calc(88px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94vw,480px);display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;border:1px solid #ffda2460;border-radius:15px;background:#282722;box-shadow:0 8px 32px #0008;font-size:13px;font-weight:700}
+#app-update span{flex:1;min-width:0}
+#app-update .primary{width:auto;min-height:44px;padding-inline:12px;font-size:12px}
+#app-update .square{flex:none;width:36px;min-height:44px}
 .gym-scope{display:flex;margin-bottom:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px}
 .gym-scope button{flex:1;min-height:44px;border-radius:10px;font-size:14px;color:var(--dim)}
 .gym-scope button[aria-pressed=true],.switcher button.chosen{background:var(--raised);color:var(--on)}
@@ -414,6 +418,7 @@ button:disabled{opacity:.5}
 .log-machines .log-photo{width:100%;height:100px;border-radius:9px;background:#fff;padding:3px;object-fit:contain}
 .log-machines span{display:block;min-width:0;padding:7px 2px 1px}
 .log-machines strong,.log-machines small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-machines strong{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;min-height:2.4em}
 .log-machines strong{font-size:13px}
 .log-machines small{font-size:11px}
 .log-machines button>svg{position:absolute;right:9px;top:9px;padding:2px;border-radius:50%;background:#151515;color:var(--accent)}
@@ -428,6 +433,11 @@ button:disabled{opacity:.5}
 .journal .record button{grid-row:1/4;width:44px}
 .journal .record button:first-of-type{grid-column:2}
 .journal .record button:last-of-type{grid-column:3}
+.undo-last{width:100%;min-height:44px;color:var(--dim);font-size:13px}
+.stats>.row .link{min-width:44px}
+@media(max-width:420px){.log-picker .body-map,.log-picker .body-caption{width:min(100%,170px)}}
+@media(max-width:355px){.log-picker .body-map,.log-picker .body-caption{width:min(100%,150px)}}
+@media(min-width:761px){#app-update{bottom:24px}}
 
 /* Muscle picker */
 #filter{height:48px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:0 12px;gap:7px;background:var(--panel)}

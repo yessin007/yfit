@@ -20,11 +20,11 @@
 
 - [x] Accès direct à l’échauffement et aux démonstrations 3D depuis la séance du jour.
 - [x] Commandes de programmation regroupées dans « Organiser » et liste « Mes exercices » accessible pendant la séance.
+- [x] Annulation immédiate de la dernière saisie pendant la séance.
 
 ## Prochaines étapes, par priorité
 1. [ ] Tester sur téléphone en salle la lisibilité des boutons et leur accès à une main, en particulier pendant le repos.
 2. [ ] Conserver le poids et les répétitions en cours de saisie après la fermeture de la PWA sur un appareil privé.
-3. [ ] Permettre d’annuler immédiatement la dernière série enregistrée par erreur.
 
 ## Catalogue et publication
 - [ ] Compléter la sélection de Bobigny si de nouvelles machines sont identifiées.

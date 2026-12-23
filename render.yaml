@@ -2,6 +2,7 @@ services:
   - type: web
     name: yfit-yessin007
     branch: main
+    autoDeployTrigger: commit
     runtime: docker
     plan: free
     region: frankfurt
