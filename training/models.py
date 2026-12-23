@@ -11,6 +11,7 @@ class Day(models.Model):
     current = models.CharField(max_length=40, blank=True)
     rest_until = models.DateTimeField(null=True)
     treadmill = models.DateTimeField(null=True)
+    postponed = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

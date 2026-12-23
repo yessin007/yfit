@@ -91,3 +91,20 @@ export function planForCycle(cycle,date){
   const weekIndex=Math.floor((Date.parse(date)-Date.parse(cycle.monday))/604800000);
   return suggestedWeek(cycle.goal,cycle.days,cycle.off,weekIndex)[weekday];
 }
+
+export function postponedSource(date,basePlan,skipped){
+  const plan=basePlan(date);
+  if(['rest','run','stretch'].includes(plan))return date;
+  const first=skipped.filter(k=>k<date).sort()[0];
+  if(!first)return date;
+  const planned=[];
+  let actual=0;
+  for(let time=Date.parse(first);time<=Date.parse(date);time+=86400000){
+    const day=new Date(time).toISOString().slice(0,10),kind=basePlan(day);
+    if(['rest','run','stretch'].includes(kind))continue;
+    planned.push(day);
+    if(!skipped.includes(day))actual++;
+  }
+  return planned[actual-1]||date;
+}
+export const postponedPlan=(date,basePlan,skipped)=>basePlan(postponedSource(date,basePlan,skipped));

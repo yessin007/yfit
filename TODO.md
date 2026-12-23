@@ -24,7 +24,7 @@
 
 ## Prochaines étapes, par priorité
 1. [ ] Tester sur téléphone en salle la lisibilité des boutons et leur accès à une main, en particulier pendant le repos.
-2. [ ] Conserver le poids et les répétitions en cours de saisie après la fermeture de la PWA sur un appareil privé.
+2. [x] Conserver le poids et les répétitions en cours de saisie après la fermeture de la PWA sur un appareil privé (option à activer dans « Hors ligne »).
 
 ## Catalogue et publication
 - [ ] Compléter la sélection de Bobigny si de nouvelles machines sont identifiées.

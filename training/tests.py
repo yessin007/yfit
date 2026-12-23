@@ -270,6 +270,18 @@ class TrainingTests(TestCase):
         self.post("week", 400, week=week, goal="muscle", days=[0, 0], off=off)
         self.assertEqual(WeeklyCycle.objects.count(), 1)
 
+    def test_skip_today_marks_workout_for_postponement_and_restores_it(self):
+        self.post("custom", machines=["chest", "pec", "rope_pushdown"])
+        result = self.post("postpone", shift=True)
+        self.assertEqual(result["days"][self.date]["plan"], "rest")
+        self.assertTrue(result["days"][self.date]["postponed"])
+        self.assertEqual(result["days"][self.date]["machines"], ["chest", "pec", "rope_pushdown"])
+        self.post("postpone", 400, shift="yes")
+        result = self.post("reset_plan")
+        self.assertEqual(result["days"][self.date]["plan"], "")
+        self.assertFalse(result["days"][self.date]["postponed"])
+        self.assertEqual(result["days"][self.date]["machines"], ["chest", "pec", "rope_pushdown"])
+
     def test_offline_actions_can_be_replayed(self):
         from uuid import uuid4
         start = int(timezone.now().timestamp() * 1000) - 300000

@@ -73,6 +73,7 @@ def snapshot():
         days[d.date.isoformat()] = dict(
             plan=d.plan, machines=d.machines, elapsed=d.elapsed, started=timestamp(d.started),
             current=d.current, restUntil=timestamp(d.rest_until), treadmill=timestamp(d.treadmill),
+            postponed=d.postponed,
             routines=[dict(id=r.pk, kind=r.kind, seconds=r.seconds)
                       for r in sorted(d.routines.all(), key=lambda r: r.pk)],
             entries=[{k: v for k, v in vars(e).items() if k not in ("_state", "day_id") and v is not None}
@@ -214,14 +215,21 @@ def update(data):
         else:
             day.elapsed = number(data, "elapsed", 0, 86400, True)
     elif action == "reset_plan":
-        day.plan, day.machines = "", None
+        if not day.postponed:
+            day.machines = None
+        day.plan, day.postponed = "", False
+    elif action == "postpone":
+        if (when != timezone.localdate() or day.active or day.started or day.entries.exists()
+                or day.routines.exists() or type(data.get("shift")) is not bool):
+            raise Invalid("Séance déjà commencée.")
+        day.plan, day.postponed = "rest", data["shift"]
     elif action == "plan":
         plan = data["plan"]
         if not isinstance(plan, str) or plan not in PLANS:
             raise Invalid("Programme inconnu.")
         if data.get("repeat") is True:
             Schedule.objects.update_or_create(start=when, defaults={"plan": plan})
-        day.plan, day.machines = plan, None
+        day.plan, day.machines, day.postponed = plan, None, False
     elif action == "custom":
         ids = data["machines"]
         if (not isinstance(ids, list) or not ids or not all(isinstance(m, str) for m in ids)
@@ -233,6 +241,7 @@ def update(data):
                 raise Invalid("Programme inconnu.")
             day.plan = plan
         day.machines = list(dict.fromkeys(ids))
+        day.postponed = False
     elif action == "remove":
         entry_id = number(data, "id", 1, 2**53, True)
         day.entries.filter(pk=entry_id).delete()

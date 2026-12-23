@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs';
 import {collections,workouts,matchWorkout,stretches,workoutFlow} from '../static/workouts.js';
 import {offlineResult} from '../static/offline.js';
 import {motion} from '../static/motions.js';
-import {suggestedWeek,planForCycle} from '../static/progress.js';
+import {suggestedWeek,planForCycle,postponedPlan,postponedSource} from '../static/progress.js';
 
 test('all weekly defaults and library workouts use the photographed equipment',()=>{
   const [machines,plans,gym]=JSON.parse(execFileSync('python3',['-c',
@@ -46,6 +46,19 @@ test('musculation keeps every split when training days change',()=>{
   assert.equal(planForCycle(cycle,'2026-12-25'),'legs');
   assert.equal(planForCycle(cycle,'2026-12-28'),'shoulders');
   assert.equal(planForCycle(cycle,'2026-12-20'),null);
+});
+
+test('skipping today moves its workout through later weeks',()=>{
+  const order=['push','pull','legs','shoulders','rest','run','rest'];
+  const base=date=>order[(new Date(date+'T12:00:00Z').getUTCDay()+6)%7];
+  assert.equal(postponedPlan('2026-12-24',base,['2026-12-23']),'legs');
+  assert.equal(postponedSource('2026-12-24',base,['2026-12-23']),'2026-12-23');
+  assert.equal(postponedPlan('2026-12-28',base,['2026-12-23']),'shoulders');
+  assert.equal(postponedPlan('2026-12-29',base,['2026-12-23']),'push');
+  const cycle={start:'2026-12-21',monday:'2026-12-21',goal:'muscle',days:[0,2,4,6],off:Array(7).fill('rest')};
+  const rotating=date=>planForCycle(cycle,date);
+  assert.equal(postponedPlan('2026-12-25',rotating,['2026-12-23']),'pull');
+  assert.equal(postponedPlan('2026-12-28',rotating,['2026-12-23']),'shoulders');
 });
 
 test('five distinct workouts per split reference actual equipment and target muscles',()=>{

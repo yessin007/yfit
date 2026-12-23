@@ -4,7 +4,7 @@ import {demonstration} from './exercise-view.js';
 import {bodies,musclePicker} from './anatomy.js';
 import {collections,workouts,stretches,warmFor,matchWorkout,workoutFlow} from './workouts.js';
 import {routinePicker,runRoutine,names,routineInfo,routineDemo} from './routines.js';
-import {badges,graph,seriesFor,exportLog,suggestedWeek,planForCycle} from './progress.js';
+import {badges,graph,seriesFor,exportLog,suggestedWeek,planForCycle,postponedPlan,postponedSource} from './progress.js';
 import {t,language,dateLabel,settings} from './i18n.js';
 import {icon} from './icons.js';
 const $ = selector => document.querySelector(selector);
@@ -35,6 +35,8 @@ let reportMode='month',reportMonth=data.today.slice(0,7),bodyField='kg';
 let focusMachine='',progressTab='lifts',photoDates=[];
 let page = 'calendar', busy = false, filter = [], term = '', draft, noticeTimeout;
 let updateAvailable=false;
+let focusMode=matchMedia('(max-width:760px)').matches;
+try{const mode=localStorage.getItem('yfit.focus-mode.v1');if(mode!==null)focusMode=mode==='1'}catch{}
 const currentTime = () => Date.now()+offset;
 const pad = n => String(n).padStart(2,'0');
 const key = dt => `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
@@ -48,14 +50,27 @@ const loggedDay = k=>day(k).entries.length||routines(k).length;
 const totalTime = k=>elapsed(day(k))+routines(k).reduce((sum,r)=>sum+r.seconds,0);
 const duration = n => (n>=3600?pad(Math.floor(n/3600))+':':'')+pad(Math.floor(n/60)%60)+':'+pad(n%60);
 const shortTime = n => n<60?n+' s':(n>=3600?Math.floor(n/3600)+' h ':'')+Math.floor(n/60)%60+' min';
-const group = k => {
+const baseGroup = k => {
   const cycle=(data.cycles||[]).filter(c=>c.start<=k).at(-1);
   const fromCycle=cycle&&planForCycle(cycle,k);
   const weekday = asDate(k).getDay();
   const start = Object.keys(data.schedule).sort().reverse().find(s=>s<=k && asDate(s).getDay()===weekday);
-  return day(k).plan || fromCycle || data.schedule[start] || week[(weekday+6)%7];
+  const planned=fromCycle || data.schedule[start] || week[(weekday+6)%7];
+  return day(k).postponed&&day(k).machines?.length&&['rest','run','stretch'].includes(planned)?'full':planned;
 };
-const program = () => day().machines || plans[group(selected)][3];
+const skippedFor = k => {
+  const cycle=(data.cycles||[]).filter(c=>c.start<=k).at(-1);
+  return Object.keys(data.days).filter(s=>data.days[s].postponed&&s<k&&(!cycle||s>=cycle.start));
+};
+const group = k => {
+  if(day(k).plan)return day(k).plan;
+  return postponedPlan(k,baseGroup,skippedFor(k));
+};
+const program = () => {
+  if(day().postponed)return [];
+  const source=postponedSource(selected,baseGroup,skippedFor(selected));
+  return day().machines || (source!==selected&&day(source).postponed?day(source).machines:null) || plans[group(selected)][3];
+};
 const warmup = (ids,plan=group(selected)) => warmFor(plan,ids.map(id=>machines[id][1]));
 const records = (m,k=selected) => day(k).entries.filter(e=>e.machine===m);
 const previous = m => {
@@ -119,7 +134,10 @@ function remember(){
 function syncStatus(){
   const target=$('#sync');
   target.hidden=!pending.length && navigator.onLine && !syncError;
-  target.textContent=syncError?t(syncError):pending.length?`${pending.length} · ${t('En attente de synchronisation')}`:t('Hors ligne');
+  target.dataset.state=pending.length?'pending':navigator.onLine?'error':'offline';
+  target.innerHTML=icon(pending.length?'rotate':'download',16)+
+    `<span>${pending.length?pending.length+' '+t(pending.length===1?'saisie à synchroniser':'saisies à synchroniser'):syncError?t(syncError):t('Hors ligne')}</span>`+
+    (pending.length?icon('next',16):'');
 }
 async function send(command){
   const res=await fetch('/api/',command?{
@@ -186,9 +204,11 @@ async function request(action,payload={}){
   }finally{busy=false;syncStatus()}
 }
 function offlineSettings(){
-  show(t('Hors ligne'),`<p>${t('Une copie du journal sera conservée sur cet appareil, sans poids corporel ni photos personnelles.')}</p>
+  show(t('Hors ligne et brouillon'),`<p>${t('Le mode hors ligne conserve une copie du journal sur cet appareil, sans poids corporel ni photos personnelles.')}</p>
     <p class="muted">${t('Utilise uniquement ton appareil privé.')}</p>
-    ${pending.length?btn('sync',t('Synchroniser'),'primary'):btn('enable-offline',t(offlineEnabled?'Désactiver et effacer la copie':'Activer sur cet appareil'),'primary')}`);
+    ${pending.length?btn('sync',t('Synchroniser'),'primary'):btn('enable-offline',t(offlineEnabled?'Désactiver et effacer la copie':'Activer sur cet appareil'),'primary')}
+    <div class="draft-setting"><strong>${t('Garder ma saisie inachevée')}</strong><small>${t('Sur cet appareil privé, même après fermeture de l’application.')}</small>
+      ${btn('draft-persist',t(draftPrivateEnabled?'Désactiver':'Activer'),'secondary')}</div>`);
 }
 function startSync(){
   if(!pending.length)remember();
@@ -583,6 +603,10 @@ function journal(){
 
 const drafts=new Map();
 const draftStorage='yfit.session-draft.v1';
+const privateDraftStorage='yfit.private-draft.v1';
+const privateDraftSetting='yfit.private-draft-enabled.v1';
+let draftPrivateEnabled=false;
+try{draftPrivateEnabled=localStorage.getItem(privateDraftSetting)==='1'}catch{}
 const preWorkoutStorage='yfit.pre-workout.v1';
 let preWorkoutStep;
 try{preWorkoutStep=JSON.parse(sessionStorage.getItem(preWorkoutStorage))}catch{}
@@ -597,9 +621,14 @@ function clearPreWorkoutTarget(){
 }
 function saveDraft(){
   if(!draft||!day().started)return;
-  try{sessionStorage.setItem(draftStorage,JSON.stringify({date:selected,machine:day().current,values:draft,at:Date.now()}))}catch{}
+  const saved=JSON.stringify({date:selected,machine:day().current,values:draft,at:Date.now()});
+  try{sessionStorage.setItem(draftStorage,saved)}catch{}
+  if(draftPrivateEnabled)try{localStorage.setItem(privateDraftStorage,saved)}catch{}
 }
-function clearDraft(){try{sessionStorage.removeItem(draftStorage)}catch{}}
+function clearDraft(){
+  try{sessionStorage.removeItem(draftStorage)}catch{}
+  try{localStorage.removeItem(privateDraftStorage)}catch{}
+}
 function initDraft(){
   const m=day().current,e=records(m).at(-1)||previous(m)?.entry;
   const key=selected+':'+m;
@@ -607,7 +636,8 @@ function initDraft(){
     const values={machine:m,kg:e?.kg??0,reps:e?.reps??10,
       rest:records(m).at(-1)?.rest??defaultRest,speed:e?.speed??6,slope:e?.slope??0,minutes:10,km:'',kcal:''};
     try{
-      const saved=JSON.parse(sessionStorage.getItem(draftStorage));
+      const saved=JSON.parse(sessionStorage.getItem(draftStorage)||
+        (draftPrivateEnabled?localStorage.getItem(privateDraftStorage):null));
       if(saved?.date===selected&&saved.machine===m&&Date.now()-saved.at<86400000)
         for(const name of Object.keys(values))if(name in saved.values)values[name]=saved.values[name];
     }catch{}
@@ -651,12 +681,13 @@ const runningSeconds=()=>Math.max(0,Math.floor((currentTime()-day().treadmill)/1
 function workout(){
   const d=day(),m=d.current,last=previous(m);
   const order=program(),flow=workoutFlow(order,m,d.entries,cardio);
-  return `<div class="work">
+  return `<div class="work ${focusMode?'focus-work':''}">
     <div class="row workhead">
       ${btn('calendar',icon('prev',16)+t('Retour'),'action-key')}
       <span class="flex">${icon('clock',17)}<b data-clock></b></span>
       ${btn('finish',t('Terminer'),'link')}
     </div>
+    <div class="work-mode-row">${btn('work-mode',focusMode?t('Voir les détails'):t('Mode simple'),'work-mode')}</div>
     <div class="columns">
       <section>${demo(m)}<h1>${model(m)}</h1>
       <p class="muted">${t(machines[m][1])} · ${family(m)}</p>
@@ -878,6 +909,13 @@ async function handle(action,a,b){
   modal.querySelector('.sheet-status')?.remove();
   if(action==='close'){modal.close();return}
   if(action==='work-list'){workList();return}
+  if(action==='work-mode'){
+    focusMode=!focusMode;
+    try{localStorage.setItem('yfit.focus-mode.v1',focusMode?'1':'0')}catch{}
+    $('.work').classList.toggle('focus-work',focusMode);
+    $('.work-mode').textContent=t(focusMode?'Voir les détails':'Mode simple');
+    return;
+  }
   if(action==='day-demos'){dayDemos();return}
   if(action==='warmup'){
     if(selected>data.today)dayDemos();
@@ -903,6 +941,14 @@ async function handle(action,a,b){
     return;
   }
   if(action==='offline'){offlineSettings();return}
+  if(action==='draft-persist'){
+    draftPrivateEnabled=!draftPrivateEnabled;
+    try{
+      if(draftPrivateEnabled){localStorage.setItem(privateDraftSetting,'1');saveDraft()}
+      else {localStorage.removeItem(privateDraftSetting);localStorage.removeItem(privateDraftStorage)}
+    }catch{draftPrivateEnabled=false;notice(t('Stockage local indisponible.'))}
+    offlineSettings();return;
+  }
   if(action==='enable-offline'){
     if(pending.length)return;
     if(offlineEnabled){clearCopy();offlineEnabled=false}
@@ -915,7 +961,7 @@ async function handle(action,a,b){
     modal.close();notice(t(offlineEnabled?'Hors ligne activé':'Copie supprimée.'));return;
   }
   if(action==='profile'){
-    show('Yessin',`${profileCard(data,label,btn)}<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted install-tip">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
+    show('Yessin',`${profileCard(data,label,btn)}<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne et brouillon'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted install-tip">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
   }
   if(action in tabs){modal.close();go(action);return}
   if(action==='coach'){coach();return}
@@ -996,7 +1042,10 @@ async function handle(action,a,b){
   }
   if(action==='restday'){if(await request('plan',{plan:'rest'})){modal.close();go('calendar')}return}
   if(action==='skip-today'&&selected===data.today&&!day().started&&!loggedDay(selected)){
-    if(await request('plan',{plan:'rest',date:data.today})){render();notice(t('Repos prévu aujourd’hui.'))}
+    const shift=Boolean(day().machines?.length)||!['rest','run','stretch'].includes(group(selected));
+    if(await request('postpone',{shift,date:data.today})){
+      render();notice(t(shift?'Séance reportée au prochain jour disponible.':'Repos prévu aujourd’hui.'));
+    }
     return;
   }
   if(action==='restore-today'&&selected===data.today&&day().plan==='rest'){
