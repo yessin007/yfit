@@ -11,8 +11,12 @@ const $ = selector => document.querySelector(selector);
 const app = $('#app'), modal = $('#modal');
 modal.addEventListener("close",()=>{if(!modal.open)modal.replaceChildren()});
 import {readCopy,writeCopy,clearCopy,canQueue,offlineResult} from './offline.js';
-const device=readCopy();
 const fallback=$('#offline-shell');
+const onlineConfig=fallback?null:JSON.parse($('#config').textContent);
+let currentUsername='';
+try{currentUsername=fallback?localStorage.getItem('yfit.active-user')||'':onlineConfig.username||''}catch{}
+const device=readCopy(currentUsername);
+if(!fallback)try{localStorage.setItem('yfit.active-user',currentUsername)}catch{}
 if(fallback&&!device){
   app.innerHTML=`<div class="empty"><h2>${t('Connexion requise.')}</h2><button class="primary">${t('Réessayer')}</button></div>`;
   app.querySelector('button').onclick=()=>location.reload();
@@ -22,7 +26,9 @@ if(fallback&&!device){
 }
 function startApp(){
 const cached=fallback||device?.pending?.length;
-const {machines,plans,week,local,gym}=fallback?device.config:JSON.parse($('#config').textContent);
+const {machines,plans,week,local,gym,username=currentUsername}=fallback?device.config:onlineConfig;
+document.querySelector('.profile-name').textContent=username;
+document.querySelector('.avatar').textContent=username.slice(0,1).toUpperCase();
 const gymIds=new Set(gym?.ids);
 const inGym=m=>gymIds.has(m);
 const gymFirst=(a,b)=>Number(inGym(b))-Number(inGym(a));
@@ -125,7 +131,7 @@ function show(title,html){
   if(!modal.open)modal.showModal();
 }
 let pending=device?.pending||[],offlineEnabled=Boolean(device),syncError='';
-const config={machines,plans,week,local,gym};
+const config={machines,plans,week,local,gym,username};
 function remember(){
   if(!offlineEnabled)return;
   try{writeCopy({...config,machines},data,pending)}
@@ -217,7 +223,8 @@ function startSync(){
   window.addEventListener('offline',syncStatus);
   $('#logout').addEventListener('submit',e=>{
     if(pending.length){e.preventDefault();notice(t('En attente de synchronisation'));return}
-    clearCopy();clearDraft();
+    clearCopy(username);clearDraft();
+    try{localStorage.removeItem('yfit.active-user')}catch{}
   });
   if(navigator.onLine&&(pending.length||$('#offline-shell')))reconnect();
   setInterval(()=>{if(pending.length&&!syncError&&navigator.onLine)reconnect()},30000);
@@ -313,7 +320,7 @@ function dashboard(){
     skippedToday?btn('restore-today',icon('rotate',16)+t('Reprendre le programme'),'secondary day-skip'):
     group(selected)!=='rest'?btn('skip-today',icon('next',16)+t('Passer aujourd’hui'),'secondary day-skip'):'':'';
   return `<div class="welcome row greeting">
-    <div><h1>${today?t('Ahla, Yessin')+' <em>!</em>':label(selected,{weekday:'long',day:'numeric',month:'long'})}</h1>
+    <div><h1>${today?t('Ahla')+', '+escape(username)+' <em>!</em>':label(selected,{weekday:'long',day:'numeric',month:'long'})}</h1>
     <div class="muted flex">${icon('pin',16)} Fitness Park · Bobigny Cœur de Ville</div></div>
     <span class="date cap">${label(selected)}</span>
   </div>
@@ -602,12 +609,12 @@ function journal(){
 }
 
 const drafts=new Map();
-const draftStorage='yfit.session-draft.v1';
-const privateDraftStorage='yfit.private-draft.v1';
-const privateDraftSetting='yfit.private-draft-enabled.v1';
+const draftStorage='yfit.session-draft.v2.'+username;
+const privateDraftStorage='yfit.private-draft.v2.'+username;
+const privateDraftSetting='yfit.private-draft-enabled.v2.'+username;
 let draftPrivateEnabled=false;
 try{draftPrivateEnabled=localStorage.getItem(privateDraftSetting)==='1'}catch{}
-const preWorkoutStorage='yfit.pre-workout.v1';
+const preWorkoutStorage='yfit.pre-workout.v2.'+username;
 let preWorkoutStep;
 try{preWorkoutStep=JSON.parse(sessionStorage.getItem(preWorkoutStorage))}catch{}
 const preWorkoutTarget=()=>preWorkoutStep?.date===selected?preWorkoutStep.machine:'';
@@ -951,7 +958,7 @@ async function handle(action,a,b){
   }
   if(action==='enable-offline'){
     if(pending.length)return;
-    if(offlineEnabled){clearCopy();offlineEnabled=false}
+    if(offlineEnabled){clearCopy(username);offlineEnabled=false}
     else{
       if(!navigator.serviceWorker?.controller){notice(t('Actualise la page puis réessaie.'));return}
       offlineEnabled=true;
@@ -961,7 +968,7 @@ async function handle(action,a,b){
     modal.close();notice(t(offlineEnabled?'Hors ligne activé':'Copie supprimée.'));return;
   }
   if(action==='profile'){
-    show('Yessin',`${profileCard(data,label,btn)}<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne et brouillon'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted install-tip">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
+    show(escape(username),`${profileCard(data,label,btn)}<div class="profile-actions">${btn('offline',icon('download')+t('Hors ligne et brouillon'),'secondary')}${btn('coach',icon('calendar')+t('Ma semaine'),'secondary')}${btn('progress',icon('bars')+t('Progrès'),'secondary')}${username==='yessin'&&!local?`<a class="secondary" href="/manage/">${t('Gestion des comptes')}</a>`:''}</div><p>Fitness Park · Bobigny Cœur de Ville</p><p class="muted install-tip">${t("Sur iPhone, ouvre YFit dans Safari, puis choisis Partager et Sur l’écran d’accueil.")}</p>${local?`<p>${t('Version locale')}</p>`:`<button class="secondary" form="logout">${t('Se déconnecter')}</button>`}`);return;
   }
   if(action in tabs){modal.close();go(action);return}
   if(action==='coach'){coach();return}

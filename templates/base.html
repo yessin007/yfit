@@ -16,5 +16,5 @@
   <link rel="stylesheet" href="{% static 'app.css' %}">
   <title>YFit · Mon entraînement</title>
 </head>
-<body>{% block content %}{% endblock %}</body>
+<body class="{% block body_class %}{% endblock %}">{% block content %}{% endblock %}</body>
 </html>

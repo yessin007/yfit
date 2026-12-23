@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {followUp,period,readings,shiftMonth} from '../static/body.js';
-import {writeCopy} from '../static/offline.js';
+import {writeCopy,readCopy,clearCopy} from '../static/offline.js';
 
 test('15 and 30 days are elapsed calendar days, including leap day',()=>{
   assert.equal(period('2024-03-10','15').start,'2024-02-24');
@@ -37,5 +37,21 @@ test('private measurements and height stay out of the offline journal',()=>{
   writeCopy({},{height:178,measurements:[{muscle:25,kg:70}],days:{}},[]);
   assert.equal(copy.data.height,null);
   assert.deepEqual(copy.data.measurements,[]);
+  delete globalThis.localStorage;
+});
+test('offline journal copies are separated by account and cleared at logout',()=>{
+  const saved=new Map();
+  globalThis.localStorage={
+    setItem:(key,value)=>saved.set(key,value),
+    getItem:key=>saved.get(key)||null,
+    removeItem:key=>saved.delete(key)
+  };
+  writeCopy({username:'alice'},{days:{'2026-01-01':{plan:'legs'}}},[]);
+  writeCopy({username:'bob'},{days:{'2026-01-02':{plan:'chest'}}},[]);
+  assert.equal(readCopy('alice').data.days['2026-01-01'].plan,'legs');
+  assert.equal(readCopy('bob').data.days['2026-01-01'],undefined);
+  clearCopy('alice');
+  assert.equal(readCopy('alice'),null);
+  assert.equal(readCopy('bob').data.days['2026-01-02'].plan,'chest');
   delete globalThis.localStorage;
 });

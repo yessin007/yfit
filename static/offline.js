@@ -1,14 +1,26 @@
 // The private device copy contains workout logs, never body measurements or photos.
-const storageKey='yfit.private.v1';
-export function readCopy(){
-  try{return JSON.parse(localStorage.getItem(storageKey))}
+const storageKey=user=>'yfit.private.v2.'+user;
+export function readCopy(user){
+  if(!user)return null;
+  try{
+    const saved=localStorage.getItem(storageKey(user));
+    if(saved)return JSON.parse(saved);
+    if(user==='yessin'){
+      const old=localStorage.getItem('yfit.private.v1');
+      if(old){localStorage.setItem(storageKey(user),old);localStorage.removeItem('yfit.private.v1');return JSON.parse(old)}
+    }
+    return null;
+  }
   catch{return null}
 }
-export function clearCopy(){localStorage.removeItem(storageKey)}
+export function clearCopy(user){
+  localStorage.removeItem(storageKey(user));
+  if(user==='yessin')localStorage.removeItem('yfit.private.v1');
+}
 export function writeCopy(config,data,pending){
   const copy={...data,notes:{},measurements:[],height:null};
   delete copy.token;
-  localStorage.setItem(storageKey,JSON.stringify({config,data:copy,pending}));
+  localStorage.setItem(storageKey(config.username),JSON.stringify({config,data:copy,pending}));
 }
 export const canQueue = action=>['routine','start','set','finish','rest','run','cancel','cardio'].includes(action);
 export function offlineResult(data, action, machines){

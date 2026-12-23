@@ -42,7 +42,7 @@ L’onglet Progrès montre les 15 dernières dates par machine et le meilleur r�
 
 ## Profil et bilans corporels
 
-Dans « Yessin », choisir « Modifier » pour saisir la taille du profil en centimètres et les valeurs datées. Le poids et la masse musculaire se saisissent en kg, la masse grasse en %. Les valeurs de composition corporelle sont facultatives et proviennent des relevés saisis. YFit ne déduit pas le muscle du poids. Supprimer une mesure conserve la taille du profil.
+Dans le profil, choisir « Modifier » pour saisir la taille en centimètres et les valeurs datées. Le poids et la masse musculaire se saisissent en kg, la masse grasse en %. Les valeurs de composition corporelle sont facultatives et proviennent des relevés saisis. YFit ne déduit pas le muscle du poids. Supprimer une mesure conserve la taille du profil.
 
 Ouvrir « Mes bilans » ou « Progrès → Corps & photos » pour choisir 15 jours, 30 jours ou un mois civil. Les courbes affichent toutes les mesures disponibles sur la période, sans inventer de relevé manquant. La variation compare la première et la dernière valeur disponibles. La masse grasse évolue en points de pourcentage. Le bilan mensuel intègre la dernière mesure disponible du mois précédent si le mois choisi contient une valeur pour cet indicateur. Les séances, le volume soulevé et le cardio concernent uniquement la période choisie.
 
@@ -95,20 +95,24 @@ Les mouvements s’inspirent des fiches du NHS sur [l’échauffement](https://w
 
 ## Saisie hors connexion
 
-Depuis Yessin, choisir « Hors ligne », puis « Activer sur cet appareil » en étant connecté. Cette option enregistre une copie locale du journal et du catalogue sur le navigateur de cet appareil. Cette copie est lisible sur le profil du navigateur. Les notes personnelles, les mesures corporelles et les photos personnelles en sont exclues. Les vignettes publiques déjà chargées restent en cache. Les fonctions hors ligne nécessitent HTTPS ou localhost.
+Depuis le profil, choisir « Hors ligne », puis « Activer sur cet appareil » en étant connecté. Cette option enregistre une copie locale du journal et du catalogue sur le navigateur de cet appareil, séparée par compte. Cette copie est lisible sur le profil du navigateur. Les notes personnelles, les mesures corporelles et les photos personnelles en sont exclues. Les vignettes publiques déjà chargées restent en cache. Les fonctions hors ligne nécessitent HTTPS ou localhost.
 
 Le lancement, les séries, les temps de repos, le cardio et la fin de séance fonctionnent hors connexion. Garder YFit ouvert ou le rouvrir au retour du réseau pour synchroniser. La bannière affiche les actions en attente. Un appui relance la synchronisation. Chaque action possède un identifiant unique pour éviter de répéter une saisie si une réponse se perd. Attendre la fin de la synchronisation avant de changer d’appareil ou de vider les données du navigateur. Éviter les modifications simultanées depuis plusieurs onglets ou appareils.
 
 Le programme, les réglages, les favoris, les photos et le suivi corporel nécessitent une connexion pour être modifiés. On peut désactiver la copie depuis le profil une fois la synchronisation terminée.
 
-## Hébergement privé avec Render Free et Neon Free
+## Comptes privés et hébergement avec Render Free et Neon Free
+
+Chaque personne crée son compte depuis « Créer un compte » sur l'écran de connexion. Son programme, son journal, ses mesures, ses photos et ses machines personnelles sont liés à son compte. Le compte Yessin existant conserve ses données lors de la migration. Déconnecte-toi avant de laisser un autre utilisateur employer le même appareil ; la copie hors ligne du compte est alors effacée.
+
+Yessin trouve « Gestion des comptes » dans son profil. Il peut définir un nouveau mot de passe pour un autre utilisateur ou supprimer son compte avec toutes ses données après avoir saisi son identifiant. Les autres comptes n'ont pas accès à ce tableau de bord. Le mot de passe de Yessin reste géré par `YFIT_PASSWORD` sur Render.
 
 Le [Blueprint](render.yaml) utilise uniquement un service web Docker Render Free à Francfort. PostgreSQL est hébergé séparément chez Neon. La configuration locale Docker reste indépendante.
 
 1. Dans [Neon](https://console.neon.tech/), créer un projet dédié à YFit dans une organisation Free, de préférence en Europe à Francfort. Choisir PostgreSQL 17 et garder la base par défaut du projet. Dans Connect, prendre la chaîne de connexion PostgreSQL directe avec SSL. Les migrations et le serveur utilisent cette même chaîne.
 2. Dans [Render](https://dashboard.render.com/), créer un Blueprint à partir de la branche `main` de `yessin007/yfit`. Autoriser Render à lire ce dépôt privé et vérifier que le seul service proposé est un Web Service Free.
 3. Dans les champs secrets Render, renseigner `DATABASE_URL` avec la chaîne complète de Neon et `YFIT_PASSWORD` avec un mot de passe unique de 12 caractères ou plus. La clé `DJANGO_SECRET_KEY` est générée par le Blueprint. Ne jamais copier ces trois valeurs dans Git. Laisser `YFIT_LOCAL` désactivé.
-4. Le démarrage applique les migrations et synchronise le compte unique Yessin. Vérifier la réponse de `/health/` puis se connecter pour confirmer que le journal est accessible. Les sondes de disponibilité ne sollicitent pas Neon. Aucun transfert des données locales n’est effectué.
+4. Le démarrage applique les migrations, copie le journal historique dans le compte Yessin et synchronise son mot de passe depuis `YFIT_PASSWORD`. Vérifier la réponse de `/health/`, puis se connecter pour confirmer que le journal est accessible. Les nouveaux utilisateurs créent leur propre compte. Les sondes de disponibilité ne sollicitent pas Neon. Aucun transfert des données locales n’est effectué.
 5. Ouvrir l’URL HTTPS du service dans Safari sur iPhone, puis choisir Partager, Sur l’écran d’accueil et Ouvrir comme app web.
 
 Après une période d’inactivité, le premier démarrage peut être plus lent. Consulter les limites actuelles de [Render Free](https://render.com/docs/free) et de [Neon Free](https://neon.com/pricing). Les photos personnelles utilisent l’espace de stockage PostgreSQL.

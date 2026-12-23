@@ -2,12 +2,13 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from .catalog import MACHINES
 from .gym import GYM_EXERCISES, GYM_PHOTOS
-from .models import Day, Entry, Schedule, WeeklyCycle
+from .models import (AccountDay as Day, AccountEntry as Entry,
+                     AccountSchedule as Schedule, AccountWeeklyCycle as WeeklyCycle)
 
 
 @override_settings(LOCAL=True)
@@ -367,3 +368,103 @@ class TrainingTests(TestCase):
     def test_health_probe_does_not_wake_database(self):
         with self.assertNumQueries(0):
             self.assertEqual(self.client.get("/health/").content, b"ok")
+
+
+@override_settings(LOCAL=False, SECURE_SSL_REDIRECT=False)
+class AccountPrivacyTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate().isoformat()
+        self.alice = User.objects.create_user(username="alice", password="a-strong-password-123")
+        self.bob = User.objects.create_user(username="bob", password="another-strong-password-123")
+
+    def action(self, action, **fields):
+        return self.client.post("/api/", {"action": action, "date": self.today, **fields},
+                                content_type="application/json")
+
+    def test_registration_login_and_validation(self):
+        self.assertRedirects(self.client.get("/"), "/login/")
+        self.assertContains(self.client.get("/register/"), "Crée ton compte")
+        invalid = self.client.post("/register/", {"username": "Alice", "password": "short", "confirm": "short"})
+        self.assertContains(invalid, "déjà pris")
+        invalid = self.client.post("/register/", {"username": "newcomer", "password": "short", "confirm": "short"})
+        self.assertContains(invalid, "12")
+        created = self.client.post("/register/", {"username": "NewComer", "password": "a-strong-password-123",
+                                                    "confirm": "a-strong-password-123"})
+        self.assertRedirects(created, "/")
+        self.assertEqual(self.client.get("/").context["config"]["username"], "newcomer")
+        self.client.post("/logout/")
+        self.assertRedirects(self.client.post("/login/", {"username": "newcomer",
+                                                            "password": "a-strong-password-123"}), "/")
+
+    def test_journal_and_personal_data_are_isolated(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.contrib.staticfiles.finders import find
+        from pathlib import Path
+        self.client.force_login(self.alice)
+        self.assertEqual(self.action("log", machine="chest", kg=30, reps=8, rest=60).status_code, 200)
+        self.assertEqual(self.action("favorite", machine="chest", enabled=True).status_code, 200)
+        self.assertEqual(self.action("note", machine="chest", text="Alice only").status_code, 200)
+        self.assertEqual(self.action("plan", plan="legs").status_code, 200)
+        self.assertEqual(self.action("start", machine="chest").status_code, 200)
+        photo = SimpleUploadedFile("machine.webp", Path(find("machines/chest.webp")).read_bytes())
+        mine = self.client.post("/api/machines/", {"name": "Alice machine", "muscle": "Pectoraux", "photo": photo})
+        self.assertEqual(mine.status_code, 201, mine.content)
+        machine_key = mine.json()["key"]
+        self.assertEqual(self.client.post("/api/measurements/", {"date": self.today, "kg": "70",
+            "photo": SimpleUploadedFile("body.webp", Path(find("machines/chest.webp")).read_bytes())}).status_code, 200)
+        self.client.force_login(self.bob)
+        data = self.client.get("/api/").json()
+        self.assertEqual(data["days"], {})
+        self.assertEqual(data["favorites"], [])
+        self.assertEqual(data["notes"], {})
+        self.assertEqual(data["schedule"], {})
+        self.assertEqual(data["measurements"], [])
+        self.assertNotIn(machine_key, self.client.get("/").context["config"]["machines"])
+        self.assertEqual(self.client.get(f"/photos/{machine_key[5:]}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/measurements/{self.today}/").status_code, 404)
+        self.assertEqual(self.action("log", machine=machine_key, kg=20, reps=8, rest=60).status_code, 400)
+        self.assertEqual(self.action("favorite", machine=machine_key, enabled=True).status_code, 400)
+        self.assertEqual(self.action("start", machine="chest").status_code, 200)
+        self.assertEqual(self.action("log", machine="chest", kg=12, reps=6, rest=30).status_code, 200)
+        self.assertEqual(Day.objects.count(), 2)
+        self.client.force_login(self.alice)
+        self.assertEqual(len(self.client.get("/api/").json()["days"][self.today]["entries"]), 1)
+
+    def test_only_yessin_can_manage_accounts_and_change_passwords(self):
+        owner = User.objects.create_user(username="yessin", password="owner-password-123")
+        bob_client = Client()
+        bob_client.force_login(self.bob)
+        self.assertRedirects(self.client.get("/manage/"), "/login/")
+        self.client.force_login(self.alice)
+        self.assertEqual(self.client.get("/manage/").status_code, 403)
+        self.assertEqual(self.client.post(f"/manage/{self.bob.pk}/password/",
+                                          {"password": "new-password-123"}).status_code, 403)
+        self.client.force_login(owner)
+        self.assertContains(self.client.get("/manage/"), "alice")
+        self.assertNotContains(self.client.get("/manage/"), "owner-password-123")
+        weak = self.client.post(f"/manage/{self.bob.pk}/password/", {"password": "short"})
+        self.assertContains(weak, "12")
+        self.assertRedirects(self.client.post(f"/manage/{self.bob.pk}/password/",
+                                              {"password": "new-password-123"}), "/manage/")
+        self.bob.refresh_from_db()
+        self.assertTrue(self.bob.check_password("new-password-123"))
+        self.assertFalse(self.bob.check_password("another-strong-password-123"))
+        self.assertRedirects(bob_client.get("/"), "/login/")
+        self.assertEqual(self.client.post(f"/manage/{owner.pk}/password/",
+                                          {"password": "new-password-123"}).status_code, 404)
+
+    def test_yessin_can_delete_user_and_their_private_data(self):
+        from .models import AccountMeasurement
+        owner = User.objects.create_user(username="yessin", password="owner-password-123")
+        Day.objects.create(user=self.bob, date=timezone.localdate(), plan="legs")
+        AccountMeasurement.objects.create(user=self.bob, date=timezone.localdate(), kg=70)
+        self.client.force_login(owner)
+        url = f"/manage/{self.bob.pk}/delete/"
+        self.assertContains(self.client.post(url, {"confirmation": "wrong"}), "exactement")
+        self.assertTrue(User.objects.filter(pk=self.bob.pk).exists())
+        self.assertRedirects(self.client.post(url, {"confirmation": "bob"}), "/manage/")
+        self.assertFalse(User.objects.filter(pk=self.bob.pk).exists())
+        self.assertFalse(Day.objects.filter(user=self.bob).exists())
+        self.assertFalse(AccountMeasurement.objects.filter(user=self.bob).exists())
+        self.assertEqual(self.client.post(f"/manage/{owner.pk}/delete/",
+                                          {"confirmation": "yessin"}).status_code, 404)

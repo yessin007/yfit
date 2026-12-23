@@ -1,13 +1,35 @@
 {% extends 'base.html' %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<form class="login panel" method="post">
-  {% csrf_token %}
-  <div class="brand"><em>Y</em>Fit</div>
-  <h1>Ahla, Yessin !</h1>
-  <label><span id="password-label">Mot de passe</span><input type="password" name="password" required autocomplete="current-password"></label>
-  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  <button id="submit" class="primary">Se connecter</button>
-  <div class="tools"><button type="button" class="theme square" data-go="theme"></button><select id="language" aria-label="Langue"><option value="fr">Français</option><option value="tn">Tounsi</option><option value="en">English</option></select></div>
-</form>
+<div class="auth-shell">
+  <header class="auth-top">
+    <a class="brand" href="/" aria-label="YFit"><em>Y</em>Fit</a>
+    <div class="auth-tools"><button type="button" class="theme square" data-go="theme" aria-label="Apparence"></button><select id="language" aria-label="Langue"><option value="fr">FR</option><option value="tn">TN</option><option value="en">EN</option></select></div>
+  </header>
+  <main class="auth-layout">
+    <section class="auth-story" aria-label="YFit">
+      <div class="auth-story-copy">
+        <span class="auth-kicker">YFIT <i></i> FITNESS PARK</span>
+        <h1 id="auth-headline">Chaque séance compte.</h1>
+        <p id="auth-subhead">Ton programme, tes machines et tes progrès au même endroit.</p>
+      </div>
+      <div class="auth-story-foot"><span>01 <b id="auth-step-one">Choisis ta séance</b></span><span>02 <b id="auth-step-two">Suis tes progrès</b></span></div>
+    </section>
+    <section class="auth-card panel" data-mode="{% if register %}register{% else %}login{% endif %}">
+      <div class="auth-card-head"><span class="auth-card-kicker" id="auth-private">TON ESPACE PRIVÉ</span>
+        <h2 id="auth-welcome">{% if register %}Crée ton compte{% else %}Bon retour !{% endif %}</h2><p id="auth-help">{% if register %}Ton programme et ton journal restent privés.{% else %}Connecte-toi pour retrouver ta séance.{% endif %}</p></div>
+      <form class="auth-form" method="post">
+        {% csrf_token %}
+        <label><span id="username-label">Identifiant</span><input type="text" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]+" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username|default:'' }}" autofocus></label>
+        <label><span id="password-label">Mot de passe</span><input type="password" name="password" required autocomplete="{% if register %}new-password{% else %}current-password{% endif %}" {% if register %}minlength="12"{% endif %}></label>
+        {% if register %}<label><span id="confirm-label">Confirme le mot de passe</span><input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>{% endif %}
+        {% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+        <button id="submit" class="primary">{% if register %}Créer mon compte{% else %}Se connecter{% endif %}</button>
+      </form>
+      <p class="auth-footnote"><span id="auth-footnote">{% if register %}Déjà un compte ?{% else %}Pas encore de compte ?{% endif %}</span>
+        <a id="auth-switch" href="{% if register %}/login/{% else %}/register/{% endif %}">{% if register %}Se connecter{% else %}Créer un compte{% endif %}</a></p>
+    </section>
+  </main>
+</div>
 <script type="module" src="/static/login.js"></script>
 {% endblock %}

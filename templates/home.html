@@ -7,7 +7,7 @@
     <div class="tools">
       <button class="square theme" type="button" data-go="theme"></button>
       <select class="language" aria-label="Langue" id="language"><option value="fr">FR</option><option value="tn">TN</option><option value="en">EN</option></select>
-      <button class="profile" data-go="profile" aria-label="Yessin"><span class="avatar">Y</span><span class="profile-name">Yessin</span><span id="chevron"></span></button>
+      <button class="profile" data-go="profile" aria-label="Profil"><span class="avatar">{{ request.user.username|default:'Yessin'|first|upper }}</span><span class="profile-name">{{ request.user.username|default:'Yessin' }}</span><span id="chevron"></span></button>
     </div>
   </div>
 </header>

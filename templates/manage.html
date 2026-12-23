@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block body_class %}auth-page manage-page{% endblock %}
+{% block content %}
+<div class="manage-shell">
+  <header class="manage-top"><a class="brand" href="/" aria-label="YFit"><em>Y</em>Fit</a><a href="/" class="manage-back">← Retour à mon espace</a></header>
+  <main>
+    <div class="manage-heading"><span class="auth-card-kicker">YESSIN · ADMIN</span><h1>Gestion des comptes</h1><p>Modifie le mot de passe ou supprime un compte et ses données.</p></div>
+    {% if notice %}<p class="manage-notice" role="status">{{ notice }}</p>{% endif %}
+    {% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+    <div class="manage-list">
+      {% for user in users %}
+      <section class="manage-user panel" aria-label="Compte {{ user.username }}">
+        <div class="manage-user-head"><span class="manage-avatar">{{ user.username|first|upper }}</span><div><h2>{{ user.username }}</h2><small>Compte privé</small></div></div>
+        <form class="manage-password" method="post" action="/manage/{{ user.pk }}/password/">
+          {% csrf_token %}
+          <label for="password-{{ user.pk }}">Nouveau mot de passe</label>
+          <div><input id="password-{{ user.pk }}" name="password" type="password" required minlength="12" autocomplete="new-password" placeholder="12 caractères minimum"><button class="primary" type="submit">Modifier</button></div>
+        </form>
+        <details class="manage-delete" {% if selected == user.pk %}open{% endif %}>
+          <summary>Supprimer ce compte</summary>
+          <form method="post" action="/manage/{{ user.pk }}/delete/">
+            {% csrf_token %}
+            <label for="confirm-{{ user.pk }}">Saisis <strong>{{ user.username }}</strong> pour confirmer la suppression définitive du compte et de ses données.</label>
+            <div><input id="confirm-{{ user.pk }}" name="confirmation" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"><button class="manage-danger" type="submit">Supprimer</button></div>
+          </form>
+        </details>
+      </section>
+      {% empty %}<div class="manage-empty panel">Aucun autre compte pour le moment.</div>{% endfor %}
+    </div>
+  </main>
+</div>
+{% endblock %}
