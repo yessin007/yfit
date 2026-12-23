@@ -1423,8 +1423,15 @@ function coach(){
   const cycle=(data.cycles||[]).filter(c=>c.start<=data.today).at(-1);
   const choices={balanced:'Forme générale',muscle:'Musculation',endurance:'Endurance'};
   const initial=cycle?.goal||data.goals[recentGoal]||'muscle';
-  const trainingDays=cycle?.days||[0,2,4,6];
-  const offDays=cycle?.off||['rest','rest','rest','stretch','rest','run','rest'];
+  const savedWeek=Array.from({length:7},(_,i)=>{
+    const date=new Date(monday);date.setDate(date.getDate()+i);
+    if(date<now)date.setDate(date.getDate()+7);
+    return baseGroup(key(date));
+  });
+  const hasSavedWeek=Object.keys(data.schedule).length>0;
+  const trainingDays=cycle?.days||(hasSavedWeek?savedWeek.flatMap((p,i)=>['rest','run','stretch'].includes(p)?[]:[i]):[0,2,4,6]);
+  const offDays=cycle?.off||(hasSavedWeek?savedWeek.map(p=>['rest','run','stretch'].includes(p)?p:'rest'):
+    ['rest','rest','rest','stretch','rest','run','rest']);
   show(t('Ma semaine'),`<p class="muted">${t('Coche les jours d’entraînement. Les autres jours, choisis ta récupération.')}</p>
     <select id="goal" aria-label="${t('Objectif')}">${Object.entries(choices).map(([v,n])=>`<option value="${v}" ${v===initial?'selected':''}>${t(n)}</option>`).join('')}</select>
     <div class="coach">${labels.map((n,i)=>{
