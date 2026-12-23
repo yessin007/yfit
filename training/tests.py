@@ -179,22 +179,9 @@ class TrainingTests(TestCase):
             self.post("log", machine=key, kg=0, reps=8, rest=60)
         self.assertEqual(list(Entry.objects.values_list("machine", flat=True)), ids)
 
-    def test_gym_photos_are_allowlisted_and_local_only(self):
-        from pathlib import Path
-        from tempfile import TemporaryDirectory
-
-        with TemporaryDirectory() as folder, override_settings(BASE_DIR=Path(folder)):
-            photos = Path(folder) / "tsawer"
-            photos.mkdir()
-            (photos / (GYM_PHOTOS["chest"] + ".jpeg")).write_bytes(b"fixture")
-            (photos / "private.jpeg").write_bytes(b"private")
-            response = self.client.get("/gym-photos/chest/")
-            self.assertEqual(b"".join(response.streaming_content), b"fixture")
-            self.assertIn("no-store", response["Cache-Control"])
-            self.assertEqual(self.client.get("/gym-photos/private/").status_code, 404)
-            self.assertEqual(self.client.get("/gym-photos/leg/").status_code, 404)
-            with override_settings(LOCAL=False):
-                self.assertEqual(self.client.get("/gym-photos/chest/").status_code, 404)
+    def test_reference_photos_are_not_served(self):
+        self.assertEqual(self.client.get("/gym-photos/chest/").status_code, 404)
+        self.assertNotIn("photos", self.client.get("/").context["config"]["gym"])
 
     def test_all_cardio_models_keep_their_own_log(self):
         for key, (_, muscle, series) in MACHINES.items():

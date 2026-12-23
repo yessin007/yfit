@@ -75,10 +75,10 @@ export function exportLog(data, machines) {
 
 export function suggestedWeek(goal, days) {
   const splits={
-    muscle:['push','pull','legs','push','pull','legs','core'],
+    muscle:['push','pull','legs','shoulders','rest','run','rest'],
     balanced:['full','cardio','legs','pull','push','core','cardio'],
     endurance:['cardio','full','cardio','legs','cardio','core','pull']
   };
-  const order=days.length<3 && goal==='muscle'?['full','full']:splits[goal];
-  return Array.from({length:7},(_,i)=>days.includes(i)?order[days.indexOf(i)]:'rest');
+  const order=splits[goal];
+  return Array.from({length:7},(_,i)=>days.includes(i)?order[goal==='muscle'?i:days.indexOf(i)]:'rest');
 }

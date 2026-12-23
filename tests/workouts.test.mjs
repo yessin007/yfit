@@ -5,6 +5,7 @@ import {existsSync} from 'node:fs';
 import {collections,workouts,matchWorkout,stretches,workoutFlow} from '../static/workouts.js';
 import {offlineResult} from '../static/offline.js';
 import {motion} from '../static/motions.js';
+import {suggestedWeek} from '../static/progress.js';
 
 test('all weekly defaults and library workouts use the photographed equipment',()=>{
   const [machines,plans,gym]=JSON.parse(execFileSync('python3',['-c',
@@ -12,6 +13,10 @@ test('all weekly defaults and library workouts use the photographed equipment',(
   for(const id of Object.keys(gym))assert.ok(machines[id],id);
   for(const [, , ,ids] of Object.values(plans)){
     for(const id of ids)assert.ok(gym[id],id);
+  }
+  for(const [key,[,,,ids]] of Object.entries(plans)){
+    assert.equal(ids.length,['rest','run'].includes(key)?0:5,key);
+    assert.equal(new Set(ids).size,ids.length,key);
   }
   for(const {ids} of workouts)for(const id of ids)assert.ok(gym[id],id);
   for(const id of ['arm_extension','curl','biceps','pure_hack_squat']){
@@ -22,6 +27,14 @@ test('all weekly defaults and library workouts use the photographed equipment',(
     hs_il_horizontal_bench_press:'bench',prone_leg_curl:'prone',rope_pushdown:'pushdown',
     parallel_dips:'parallelDip',hammer_v_squat:'vSquat',smith_squat:'smithSquat'
   }))assert.equal(motion(...machines[id]),kind,id);
+});
+test('musculation follows the requested Monday to Sunday plan',()=>{
+  const week=['push','pull','legs','shoulders','rest','run','rest'];
+  const actual=JSON.parse(execFileSync('python3',['-c',
+    'from training.catalog import WEEK; import json; print(json.dumps(WEEK))']));
+  assert.deepEqual(actual,week);
+  assert.deepEqual(suggestedWeek('muscle',[0,1,2,3,5]),week);
+  assert.deepEqual(suggestedWeek('muscle',[0,2,5]),['push','rest','legs','rest','rest','run','rest']);
 });
 
 test('five distinct workouts per split reference actual equipment and target muscles',()=>{
@@ -36,6 +49,7 @@ test('five distinct workouts per split reference actual equipment and target mus
   }
   for(const w of workouts){
     assert.equal(new Set(w.ids).size,w.ids.length);
+    assert.equal(w.ids.length,5,w.id);
     for(const id of w.ids){
       assert.ok(machines[id],id);
       assert.ok(existsSync(new URL('../static/machines/'+id+'.webp',import.meta.url)),id);
@@ -44,6 +58,26 @@ test('five distinct workouts per split reference actual equipment and target mus
     for(const part of required[w.group]||[])assert.ok(parts.includes(part),w.id);
     assert.equal(matchWorkout({plan:w.group,machines:w.ids}),w);
     assert.equal(matchWorkout({plan:w.group,machines:[...w.ids].reverse()}),undefined);
+  }
+});
+test('paired strength sessions use three main exercises and two accessory exercises',()=>{
+  const [machines,plans]=JSON.parse(execFileSync('python3',['-c',
+    'from training.catalog import MACHINES,PLANS; import json; print(json.dumps([MACHINES, PLANS]))']));
+  const groups={
+    chest:[['Pectoraux'],['Triceps']],
+    pull:[['Dos'],['Biceps']],
+    shoulders:[['Épaules'],['Abdos','Obliques']],
+    legs:[['Jambes','Quadriceps','Adducteurs'],['Fessiers','Ischios']],
+    push:[['Pectoraux'],['Épaules']],
+    core:[['Pectoraux'],['Abdos','Obliques']],
+    cardio:[['Cardio'],['Abdos','Obliques']]
+  };
+  const sessions=[...Object.entries(plans).map(([group,[,,,ids]])=>({group,ids})),...workouts];
+  for(const {group,ids} of sessions){
+    if(!groups[group])continue;
+    const [main,accessory]=groups[group];
+    assert.deepEqual(ids.slice(0,3).map(id=>main.includes(machines[id][1])),[true,true,true],group);
+    assert.deepEqual(ids.slice(3).map(id=>accessory.includes(machines[id][1])),[true,true],group);
   }
 });
 test('five stretch routines can be recorded in offline mode',()=>{

@@ -1,7 +1,7 @@
 from io import BytesIO
 
 from django.conf import settings
-from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
@@ -44,19 +44,7 @@ def gym_config():
     return {
         "ids": list(GYM_PHOTOS),
         "exercises": list(GYM_EXERCISES),
-        "photos": settings.LOCAL and (settings.BASE_DIR / "tsawer").is_dir(),
     }
-
-
-@never_cache
-def gym_photo(request, key):
-    if not settings.LOCAL or key not in GYM_PHOTOS:
-        raise Http404
-    path = settings.BASE_DIR / "tsawer" / (GYM_PHOTOS[key] + ".jpeg")
-    try:
-        return FileResponse(path.open("rb"), content_type="image/jpeg")
-    except FileNotFoundError:
-        raise Http404
 
 
 @never_cache

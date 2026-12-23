@@ -22,9 +22,11 @@ En séance, le bouton « Mes exercices » sous la validation indique le nombre d
 
 Le soleil et la lune permettent de changer de thème. Le menu FR, TN ou EN choisit le français, le tounsi en Arabizi ou l’anglais. Ces préférences restent sur l’appareil.
 
-« Ma salle » regroupe 37 fiches identifiées à partir des photos de Bobigny. Une même station peut servir à plusieurs exercices, comme Pectoral et Reverse Fly. Le programme hebdomadaire et les 25 séances de musculation utilisent uniquement cette sélection. Les choix déjà enregistrés pour une date restent prioritaires.
+« Ma salle » regroupe 37 fiches identifiées à partir des photos de Bobigny. Une même station peut servir à plusieurs exercices, comme Pectoral et Reverse Fly. Chaque séance préétablie contient cinq exercices. Les programmes à deux groupes placent trois exercices du groupe principal avant deux du groupe complémentaire. Le jour de repos reste vide. Le programme hebdomadaire et les 25 séances de musculation utilisent uniquement cette sélection. Les choix déjà enregistrés pour une date restent prioritaires.
 
-En local, le bouton appareil photo ouvre la vue de la salle associée à la fiche. Docker Compose monte le dossier `tsawer/` en lecture seule. Les JPEG sont exclus de Git, de l’image Docker et du cache hors connexion. Sans le dossier ou sur le site hébergé, la fiche utilise le visuel du catalogue. Le fichier `training/gym.py` associe chaque exercice au nom de son JPEG et définit les cinq exercices ajoutés.
+La semaine de musculation prévoit, du lundi au dimanche : Pecs & épaules, Dos & biceps, Jambes, Épaules & abdos, repos, course à suivre sur Strava et repos. Le jour Strava s'affiche dans le calendrier sans enregistrer de données dans YFit. Sur la page d'aujourd'hui, « Passer aujourd’hui » remplace seulement ce jour par du repos ; « Reprendre le programme » annule ce choix.
+
+Les JPEG de `tsawer/` servent uniquement à identifier les appareils présents dans la salle. L’application montre les visuels propres du catalogue, y compris dans « Ma salle » et le journal. Les JPEG restent exclus de Git, de Docker et du cache hors connexion. Le fichier `training/gym.py` conserve la correspondance avec ces références et définit les cinq exercices ajoutés.
 
 « Tout le catalogue » donne accès aux 221 références dont 28 de cardio. La recherche combine les mots du nom, de la gamme et du groupe musculaire. Un cœur sur la fiche place la machine dans les favoris. « Mes réglages » garde une note par appareil, par exemple la position du siège.
 

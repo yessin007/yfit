@@ -32,17 +32,18 @@ MACHINES = {
     "runner": ("Tapis de course", "Cardio"),
 }
 PLANS = {
-    "full": ("Corps entier", "Full", "#e88ebc", ["leg", "chest", "back", "hammer_abdominal_oblique_crunch"]),
-    "push": ("Pecs & épaules", "Pecs", "#ffda24", ["chest", "shoulder", "pec", "rope_pushdown"]),
-    "chest": ("Pecs & triceps", "Pecs & triceps", "#ff8669", ["chest", "pec", "rope_pushdown"]),
-    "shoulders": ("Épaules & abdos", "Épaules", "#63ceef", ["shoulder", "hammer_lateral_raise", "hammer_abdominal_oblique_crunch"]),
-    "pull": ("Dos & biceps", "Dos", "#79baff", ["back", "low_row", "pure_biceps"]),
-    "legs": ("Jambes", "Jambes", "#bd9bff", ["leg", "prone_leg_curl", "leg_extension", "abductor"]),
-    "core": ("Abdominaux", "Abdos", "#ffa06c", ["hammer_abdominal_oblique_crunch", "rotary_torso"]),
-    "cardio": ("Cardio", "Cardio", "#62debb", ["runner"]),
+    "full": ("Corps entier", "Full", "#e88ebc", ["leg", "chest", "back", "shoulder", "hammer_abdominal_oblique_crunch"]),
+    "push": ("Pecs & épaules", "Pecs", "#ffda24", ["chest", "pec", "hs_il_horizontal_bench_press", "shoulder", "hammer_lateral_raise"]),
+    "chest": ("Pecs & triceps", "Pecs & triceps", "#ff8669", ["chest", "pec", "hs_il_horizontal_bench_press", "rope_pushdown", "parallel_dips"]),
+    "shoulders": ("Épaules & abdos", "Épaules", "#63ceef", ["shoulder", "hammer_lateral_raise", "reverse_fly", "hammer_abdominal_oblique_crunch", "rotary_torso"]),
+    "pull": ("Dos & biceps", "Dos", "#79baff", ["back", "low_row", "pure_row", "pure_biceps", "dumbbell_curl"]),
+    "legs": ("Jambes", "Jambes", "#bd9bff", ["leg", "leg_extension", "hammer_v_squat", "pure_rear_kick", "abductor"]),
+    "core": ("Pecs & abdos", "Pecs & abdos", "#ffa06c", ["chest", "pec", "pure_chest_press", "hammer_abdominal_oblique_crunch", "rotary_torso"]),
+    "cardio": ("Cardio & abdos", "Cardio", "#62debb", ["runner", "skill_skillrow", "excite_climb_live", "hammer_abdominal_oblique_crunch", "rotary_torso"]),
+    "run": ("Course sur Strava", "Course", "#62debb", []),
     "rest": ("Repos", "Repos", "#84878e", []),
 }
-WEEK = ["push", "pull", "rest", "legs", "rest", "cardio", "rest"]
+WEEK = ["push", "pull", "legs", "shoulders", "rest", "run", "rest"]
 
 MACHINES = {
     key: (name, muscle, "Excite" if key == "runner" else "Selection 900")

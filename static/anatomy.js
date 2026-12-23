@@ -49,7 +49,7 @@ function figure(paths,x,highlight){
     `<path data-zone="${key}" class="${highlight.includes(key)?'lit':''}" d="${d}"/>`).join('');
   return `<g transform="translate(${x} 0)">${half}<g transform="scale(-1 1)">${half}</g><ellipse class="silhouette" stroke="none" cy="21" rx="8" ry="18"/></g>`;
 }
-function bodies(highlight){
+export function bodies(highlight){
   return `<svg viewBox="0 0 310 340" aria-hidden="true">${figure(back,75,highlight)}${figure(front,235,highlight)}</svg>`;
 }
 export function musclePicker(show, current, count, apply){

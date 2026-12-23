@@ -1,7 +1,7 @@
 import {defaultRest,restTimer,prepareRestSound,signalRest} from './rest.js';
 import {report,profileCard,shiftMonth,followUp} from './body.js';
 import {demonstration} from './exercise-view.js';
-import {musclePicker} from './anatomy.js';
+import {bodies,musclePicker} from './anatomy.js';
 import {collections,workouts,stretches,warmFor,matchWorkout,workoutFlow} from './workouts.js';
 import {routinePicker,runRoutine,names,routineInfo,routineDemo} from './routines.js';
 import {badges,graph,seriesFor,exportLog,suggestedWeek} from './progress.js';
@@ -71,11 +71,16 @@ function family(m){
   if(gym?.exercises.includes(m)||name.startsWith('Hammer Strength')||name==='Life Fitness'||name==='Perso')return t(name);
   return 'Technogym · '+name;
 }
+const gymCatalogueImage={
+  rope_pushdown:'hs_dual_adjustable_pulley',
+  parallel_dips:'select_assist_dip_chin',
+  dumbbell_curl:'pure_adjustable_bench',
+  hammer_v_squat:'hammer_reverse_v_squat',
+  smith_squat:'personal_power'
+};
 function pic(m,cls='thumb'){
-  const product=m.startsWith('mine_')?'/photos/'+m.slice(5)+'/':'/static/machines/'+m+'.webp';
-  const photo=gym?.photos&&inGym(m)&&navigator.onLine&&cls==='large';
-  const src=photo?'/gym-photos/'+m+'/':product;
-  return `<img class="${cls}" src="${src}" ${photo?'data-fallback="'+product+'"':''} alt="${model(m)}" loading="${cls==='large'?'eager':'lazy'}">`;
+  const src=m.startsWith('mine_')?'/photos/'+m.slice(5)+'/':'/static/machines/'+(gymCatalogueImage[m]||m)+'.webp';
+  return `<img class="${cls}" src="${src}" alt="${model(m)}" loading="${cls==='large'?'eager':'lazy'}">`;
 }
 const dot = p => `<i class="dot" style="--tint:${plans[p][2]}"></i>`;
 const plural = (n,word) => `${n} ${t(word+(n===1?'':'s'))}`;
@@ -243,7 +248,7 @@ function month(){
 }
 function stats(){
   const dates=weekDates();
-  const done=dates.filter(loggedDay),goal=dates.filter(d=>group(d)!=='rest'||day(d).machines).length;
+  const done=dates.filter(loggedDay),goal=dates.filter(d=>!['rest','run'].includes(group(d))||day(d).machines).length;
   const sets=dates.flatMap(k=>day(k).entries).filter(e=>!cardio(e.machine)).length;
   const seconds=dates.reduce((s,k)=>s+totalTime(k),0);
   const next=followUp(data.measurements);
@@ -252,7 +257,7 @@ function stats(){
   return `<section class="panel stats">
     <div class="row"><h2>${dates.includes(data.today)?t('Cette semaine'):t('Semaine du')+' '+label(dates[0],{day:'numeric',month:'short'})}</h2>${btn('progress',icon('bars'),'link',t('Progrès'))}</div>
     <div class="numbers"><div><b>${done.length}<small> / ${goal}</small></b>${t("Séances")}</div><div><b>${sets}</b>${t("Séries")}</div><div><b>${Math.floor(seconds/60)}<small> min</small></b>${t("Durée")}</div></div>
-    <div class="segments">${dates.map(d=>`<i class="${done.includes(d)?'filled':group(d)==='rest'?'off':''}"></i>`).join('')}</div>
+    <div class="segments">${dates.map(d=>`<i class="${done.includes(d)?'filled':['rest','run'].includes(group(d))?'off':''}"></i>`).join('')}</div>
     ${page==='calendar'&&dates.includes(data.today)?`
       ${next&&next<=data.today?btn('measure:'+data.today,icon('calendar',16)+t('Actualiser mes mesures'),'link report-link'):''}
       ${hasReport?btn('body-report:'+lastMonth,icon('progress',16)+t('Bilan')+' · '+label(lastMonth+'-01',{month:'long'}),'link report-link'):''}`:''}
@@ -264,17 +269,23 @@ function exercise(m){
   return btn('open:'+m,`${pic(m)}<span class="grow"><strong>${model(m)}</strong><small>${t(machines[m][1])}</small></span><span class="hint">${last?icon('check',16):''}${hint}</span>${icon('next',18)}`,'exercise');
 }
 function dashboard(){
-  const [name]=plans[group(selected)],ids=program(),future=selected>data.today;
+  const plan=group(selected),[name]=plans[plan],ids=program(),future=selected>data.today;
   const added=Array.from(new Set(day().entries.map(e=>e.machine))).filter(m=>!ids.includes(m));
   const all=[...ids,...added],done=day().entries.length;
   const start=ids.find(m=>records(m).length<(cardio(m)?1:3))||ids[0];
   const chosen=matchWorkout(day());
   const focus=chosen?.name||(day().machines?'Ma séance':name);
   const today=selected===data.today;
+  const skippedToday=today&&day().plan==='rest';
   let cta=btn('custom',icon('plus',18)+t('Choisir mes machines'),'primary');
   if(day().started)cta=btn('resume',icon('play',16)+t('Reprendre'),'primary');
   else if(ids.length && !future)cta=btn('open:'+start,icon('play',16)+(done?t('Continuer la séance'):t('Démarrer la séance')),'primary');
   else if(future && ids.length)cta=btn('custom',icon('edit',17)+t('Préparer la séance'),'primary');
+  else if(skippedToday)cta=`<p class="rest-note">${t('Repos prévu aujourd’hui.')}</p>`;
+  else if(plan==='run'&&!day().machines)cta=`<p class="rest-note">${t('Enregistre ta course sur Strava.')}</p>`;
+  const skip=today&&!day().started&&!loggedDay(selected)&&!day().elapsed?
+    skippedToday?btn('restore-today',icon('rotate',16)+t('Reprendre le programme'),'secondary day-skip'):
+    group(selected)!=='rest'?btn('skip-today',icon('next',16)+t('Passer aujourd’hui'),'secondary day-skip'):'':'';
   return `<div class="welcome row greeting">
     <div><h1>${today?t('Ahla, Yessin')+' <em>!</em>':label(selected,{weekday:'long',day:'numeric',month:'long'})}</h1>
     <div class="muted flex">${icon('pin',16)} Fitness Park · Bobigny Cœur de Ville</div></div>
@@ -289,6 +300,7 @@ function dashboard(){
       <h2>${t(focus)}</h2>
       <div class="details">${icon('machines',18)}${plural(ids.length,'exercice')} <span>·</span> ${icon('clock',16)}${day().started?'<span data-clock></span>':day().elapsed?shortTime(day().elapsed):ids.length?t('Durée libre'):t('Récupération')}</div>
       ${cta}
+      ${skip}
       ${ids.length?`<div class="day-guides">
         ${btn('warmup:'+start,icon('clock',16)+t(names.warm)+' · '+routineInfo(warmup(ids)).duration)}
         ${btn('day-demos',icon('cube',17)+t('Exercices 3D'))}
@@ -297,7 +309,7 @@ function dashboard(){
     ${month()}
     <section class="program">
       <div class="row"><h2>${t("Au programme")}</h2>${btn('organise',icon('edit',16)+t('Organiser'),'action-key')}</div>
-      <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t("Aucun exercice prévu. Profite de ta journée de repos.")}</p>`}</div>
+      <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t(plan==='run'?'Enregistre ta course sur Strava.':'Aucun exercice prévu. Profite de ta journée de repos.')}</p>`}</div>
     </section>
     ${stats()}
   </div>`;
@@ -453,26 +465,59 @@ function logEditor(k,id){
   if(id&&!entry)return;
   const ids=Object.keys(machines).sort((a,b)=>gymFirst(a,b)||machines[a][0].localeCompare(machines[b][0]));
   const first=entry?.machine||day(k).entries.at(-1)?.machine||day(k).machines?.[0]||plans[group(k)][3][0]||'runner';
+  let muscle=entry?machines[first][1]:'',chosen=entry?first:'',all=!gym||!inGym(first)&&Boolean(entry);
+  const parts=[...new Set(Object.values(machines).map(machine=>machine[1]))];
   show(t(entry?'Modifier la saisie':'Ajouter au journal'),`
     <form class="log-form">
       <label>${t('Date')}<input type="date" name="date" required value="${k}" max="${data.today}" ${entry?'disabled':''}></label>
-      <label>${t('Machines')}<select name="machine">${ids.map(m=>`<option value="${m}" ${m===first?'selected':''}>${model(m)} · ${escape(series(m))}</option>`).join('')}</select></label>
+      <input type="hidden" name="machine" value="${chosen}">
+      <div class="log-picker">
+        <h3>${t('Choisis un muscle')}</h3>
+        <div class="body-map" role="group" aria-label="${t('Groupes musculaires')}">${bodies(muscle?[muscle]:[])}</div>
+        <div class="body-caption"><span>${t('Dos')}</span><span>${t('Face')}</span></div>
+        <div class="log-muscles">${parts.map(part=>`<button type="button" data-log-muscle="${part}" aria-pressed="${part===muscle}">${t(part)}</button>`).join('')}</div>
+        <div class="log-scope" hidden><button type="button" data-log-scope="gym">${t('Ma salle')}</button><button type="button" data-log-scope="all">${t('Tout le catalogue')}</button></div>
+        <div class="log-machines"></div>
+      </div>
       <div class="log-fields"></div>
-      <button class="primary" type="submit">${t('Enregistrer')}</button>
+      <button class="primary log-submit" type="submit" hidden>${t('Enregistrer')}</button>
     </form>`);
   const form=modal.querySelector('form'),fields=form.elements;
+  const picker=form.querySelector('.log-picker');
   function refresh(){
     const m=fields.machine.value,e=entry?.machine===m?entry:{};
-    $('.log-fields').innerHTML=cardio(m)?
+    form.querySelector('.log-fields').innerHTML=cardio(m)?
       timeFields(e.seconds??600)+logField('km','Distance (km)',e.km??0,0,500,true)+
       logField('speed','Vitesse (km/h)',e.speed??0,0,50,true)+logField('slope','Pente (%)',e.slope??0,-10,50,true):
       logField('kg','Poids (kg)',e.kg??0,0,2000,true)+logField('reps','Répétitions',e.reps??10,1,999)+
       logField('rest','Repos (s)',e.rest??defaultRest,0,900);
   }
-  fields.machine.onchange=refresh;
-  refresh();
+  function display(){
+    picker.querySelectorAll('[data-zone]').forEach(zone=>zone.classList.toggle('lit',zone.dataset.zone===muscle));
+    picker.querySelectorAll('[data-log-muscle]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.logMuscle===muscle)));
+    const scope=picker.querySelector('.log-scope');
+    scope.hidden=!muscle||!gym;
+    scope.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.logScope==='all')===all)));
+    const matches=ids.filter(m=>machines[m][1]===muscle&&(all||inGym(m)));
+    picker.querySelector('.log-machines').innerHTML=muscle?matches.map(m=>`<button type="button" data-log-machine="${m}" aria-pressed="${m===chosen}">
+      ${pic(m,'log-photo')}<span><strong>${model(m)}</strong><small>${family(m)}</small></span>${icon(m===chosen?'check':'next',18)}</button>`).join('')||
+      `<p class="muted">${t('Aucune machine trouvée.')}</p>`:'';
+    fields.machine.value=chosen;
+    form.querySelector('.log-submit').hidden=!chosen;
+    if(chosen)refresh();else form.querySelector('.log-fields').replaceChildren();
+  }
+  picker.onclick=event=>{
+    const button=event.target.closest('button');
+    if(button?.dataset.logMuscle){muscle=button.dataset.logMuscle;chosen='';display();return}
+    if(button?.dataset.logScope){all=button.dataset.logScope==='all';chosen='';display();return}
+    if(button?.dataset.logMachine){chosen=button.dataset.logMachine;display();form.querySelector('.log-fields').scrollIntoView({block:'nearest'});return}
+    const zone=event.target.closest('[data-zone]');
+    if(zone){muscle=zone.dataset.zone;chosen='';display()}
+  };
+  display();
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(!chosen)return;
     const machine=fields.machine.value,date=fields.date.value;
     const values=cardio(machine)?{seconds:readTime(fields),km:+fields.km.value,speed:+fields.speed.value,slope:+fields.slope.value}:
       {kg:+fields.kg.value,reps:+fields.reps.value,rest:+fields.rest.value};
@@ -523,7 +568,7 @@ function journal(){
     <div class="row log-tools">${btn('session:'+k,icon('edit',16)+t('Modifier la séance'),'link')}${btn('new-log:'+k,icon('plus',16)+t('Ajouter'),'link')}</div>
     ${routines(k).map(r=>`<div class="row routine-row">${icon('clock',17)}<strong class="grow">${t(names[r.kind])}</strong>${duration(r.seconds)}
       ${btn('delete-routine:'+k+':'+r.id,icon('trash',16),'square',t('Supprimer')+' '+t(names[r.kind]))}</div>`).join('')}
-    ${[...new Set(day(k).entries.map(e=>e.machine))].map(m=>`<div class="row entry">${pic(m)}<strong class="grow">${model(m)}</strong></div>${entries(m,k)}`).join('')}
+    ${[...new Set(day(k).entries.map(e=>e.machine))].map(m=>`<div class="row entry">${pic(m,'journal-photo')}<strong class="grow">${model(m)}</strong></div>${entries(m,k)}`).join('')}
     </section>`).join('')||`<section class="panel empty">${icon('history',40)}<h2>${t("Ton journal est prêt")}</h2><p>${t("Retrouve ici tes séries et tes séances de tapis.")}</p>${btn('calendar',t('Voir mon programme'),'link')}</section>`}</div>`;
 }
 
@@ -880,6 +925,14 @@ async function handle(action,a,b){
     return;
   }
   if(action==='restday'){if(await request('plan',{plan:'rest'})){modal.close();go('calendar')}return}
+  if(action==='skip-today'&&selected===data.today&&!day().started&&!loggedDay(selected)){
+    if(await request('plan',{plan:'rest',date:data.today})){render();notice(t('Repos prévu aujourd’hui.'))}
+    return;
+  }
+  if(action==='restore-today'&&selected===data.today&&day().plan==='rest'){
+    if(await request('reset_plan',{date:data.today})){render();notice(t('Programme mis à jour.'))}
+    return;
+  }
   if(action==='new'){newMachine();return}
   if(action==='note'){
     show(t('Mes réglages'),`<p>${model(a)}</p><textarea id="note-text" maxlength="240" aria-label="${t('Mes réglages')}" placeholder="${t('Siège, poignées, repères…')}"></textarea>${btn('save-note:'+a,t('Enregistrer'),'primary')}`);
@@ -1224,13 +1277,14 @@ function coach(){
   const labels=Array.from({length:7},(_,i)=>label(key(new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i)),{weekday:'long'}));
   const recentGoal=Object.keys(data.goals).sort().reverse().find(k=>k<=data.today);
   const choices={balanced:'Forme générale',muscle:'Musculation',endurance:'Endurance'};
-  const initial=data.goals[recentGoal]||'balanced';
+  const initial=data.goals[recentGoal]||'muscle';
+  const muscleDays=[0,1,2,3,5];
   show(t('Ma semaine'),`<p class="muted">${t('Choisis ton objectif et tes jours disponibles.')}</p>
     <select id="goal" aria-label="${t('Objectif')}">${Object.entries(choices).map(([v,n])=>`<option value="${v}" ${v===initial?'selected':''}>${t(n)}</option>`).join('')}</select>
     <div class="coach">${labels.map((n,i)=>{
       const dt=new Date(monday);dt.setDate(dt.getDate()+i);
       if(dt<now)dt.setDate(dt.getDate()+7);
-      return `<label class="choice"><input type="checkbox" value="${i}" ${group(key(dt))!=='rest'?'checked':''}><span class="grow cap">${n}</span><small></small></label>`;
+      return `<label class="choice"><input type="checkbox" value="${i}" ${(initial==='muscle'?muscleDays.includes(i):group(key(dt))!=='rest')?'checked':''}><span class="grow cap">${n}</span><small></small></label>`;
     }).join('')}</div>
     <p class="muted">${t('Dès aujourd’hui. Les dates personnalisées sont conservées.')}</p>
     ${btn('week',t('Appliquer la semaine'),'primary')}`);
@@ -1242,7 +1296,11 @@ function coach(){
     return week;
   };
   preview();
-  modal.querySelectorAll('input,select').forEach(e=>e.onchange=preview);
+  modal.querySelectorAll('.coach input').forEach(e=>e.onchange=preview);
+  $('#goal').onchange=()=>{
+    if($('#goal').value==='muscle')modal.querySelectorAll('.coach input').forEach(e=>e.checked=muscleDays.includes(Number(e.value)));
+    preview();
+  };
   modal.querySelector('[data-go=week]').onclick=async()=>{
     if(await request('week',{week:preview(),goal:$('#goal').value,date:data.today})){
       modal.close();selected=data.today;go('calendar');notice(t('Programme mis à jour.'));
