@@ -41,6 +41,7 @@ PLANS = {
     "core": ("Pecs & abdos", "Pecs & abdos", "#ffa06c", ["chest", "pec", "pure_chest_press", "hammer_abdominal_oblique_crunch", "rotary_torso"]),
     "cardio": ("Cardio & abdos", "Cardio", "#62debb", ["runner", "skill_skillrow", "excite_climb_live", "hammer_abdominal_oblique_crunch", "rotary_torso"]),
     "run": ("Course sur Strava", "Course", "#62debb", []),
+    "stretch": ("Stretching", "Récupération", "#b3a5f5", []),
     "rest": ("Repos", "Repos", "#84878e", []),
 }
 WEEK = ["push", "pull", "legs", "shoulders", "rest", "run", "rest"]

@@ -26,6 +26,14 @@ class Schedule(models.Model):
     plan = models.CharField(max_length=16)
 
 
+class WeeklyCycle(models.Model):
+    start = models.DateField(primary_key=True)
+    monday = models.DateField()
+    goal = models.CharField(max_length=16)
+    days = models.JSONField(default=list)
+    off = models.JSONField(default=list)
+
+
 class Entry(models.Model):
     day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name="entries")
     machine = models.CharField(max_length=40)

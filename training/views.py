@@ -18,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 
 from .catalog import PLANS, WEEK
 from .equipment import allowed, catalogue, gym_config, machine_part
-from .models import AppliedAction, Day, Entry, Schedule, Favorite, MachineNote
+from .models import AppliedAction, Day, Entry, Schedule, WeeklyCycle, Favorite, MachineNote
 from .measurements import list_measurements, profile_height
 
 
@@ -83,6 +83,8 @@ def snapshot():
             "notes": dict(MachineNote.objects.values_list("machine", "text")),
             "favorites": list(Favorite.objects.values_list("machine", flat=True)),
             "days": days, "schedule": {s.start.isoformat(): s.plan for s in Schedule.objects.all()},
+            "cycles": [dict(start=c.start.isoformat(), monday=c.monday.isoformat(), goal=c.goal,
+                            days=c.days, off=c.off) for c in WeeklyCycle.objects.order_by("start")],
             "today": timezone.localdate().isoformat(), "now": timestamp(timezone.now())}
 
 
@@ -163,6 +165,17 @@ def update(data):
                 or not isinstance(week, list) or len(week) != 7
                 or not all(isinstance(p, str) and p in PLANS for p in week)):
             raise Invalid("Programme inconnu.")
+        if "days" in data or "off" in data:
+            days, off = data.get("days"), data.get("off")
+            if (not isinstance(days, list) or len(days) != len(set(days))
+                    or not all(type(i) is int and 0 <= i < 7 for i in days)
+                    or not isinstance(off, list) or len(off) != 7
+                    or not all(p in ("rest", "run", "stretch") for p in off)):
+                raise Invalid("Programme inconnu.")
+            monday = when - timedelta(days=when.weekday())
+            WeeklyCycle.objects.update_or_create(start=when, defaults={
+                "monday": monday, "goal": goal, "days": sorted(days), "off": off
+            })
         for i in range(7):
             start = when + timedelta(days=i)
             Schedule.objects.update_or_create(start=start, defaults={

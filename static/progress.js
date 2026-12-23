@@ -73,12 +73,21 @@ export function exportLog(data, machines) {
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
-export function suggestedWeek(goal, days) {
+export function suggestedWeek(goal, days, off=Array(7).fill('rest'), weekIndex=0) {
   const splits={
-    muscle:['push','pull','legs','shoulders','rest','run','rest'],
-    balanced:['full','cardio','legs','pull','push','core','cardio'],
-    endurance:['cardio','full','cardio','legs','cardio','core','pull']
+    muscle:['push','pull','legs','shoulders'],
+    balanced:['full','pull','legs','push'],
+    endurance:['cardio','full','legs','core']
   };
   const order=splits[goal];
-  return Array.from({length:7},(_,i)=>days.includes(i)?order[goal==='muscle'?i:days.indexOf(i)]:'rest');
+  const sorted=[...days].sort((a,b)=>a-b);
+  return Array.from({length:7},(_,i)=>sorted.includes(i)?
+    order[(weekIndex*sorted.length+sorted.indexOf(i))%order.length]:off[i]||'rest');
+}
+
+export function planForCycle(cycle,date){
+  if(date<cycle.start)return null;
+  const weekday=(new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
+  const weekIndex=Math.floor((Date.parse(date)-Date.parse(cycle.monday))/604800000);
+  return suggestedWeek(cycle.goal,cycle.days,cycle.off,weekIndex)[weekday];
 }

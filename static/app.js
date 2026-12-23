@@ -4,7 +4,7 @@ import {demonstration} from './exercise-view.js';
 import {bodies,musclePicker} from './anatomy.js';
 import {collections,workouts,stretches,warmFor,matchWorkout,workoutFlow} from './workouts.js';
 import {routinePicker,runRoutine,names,routineInfo,routineDemo} from './routines.js';
-import {badges,graph,seriesFor,exportLog,suggestedWeek} from './progress.js';
+import {badges,graph,seriesFor,exportLog,suggestedWeek,planForCycle} from './progress.js';
 import {t,language,dateLabel,settings} from './i18n.js';
 import {icon} from './icons.js';
 const $ = selector => document.querySelector(selector);
@@ -49,9 +49,11 @@ const totalTime = k=>elapsed(day(k))+routines(k).reduce((sum,r)=>sum+r.seconds,0
 const duration = n => (n>=3600?pad(Math.floor(n/3600))+':':'')+pad(Math.floor(n/60)%60)+':'+pad(n%60);
 const shortTime = n => n<60?n+' s':(n>=3600?Math.floor(n/3600)+' h ':'')+Math.floor(n/60)%60+' min';
 const group = k => {
+  const cycle=(data.cycles||[]).filter(c=>c.start<=k).at(-1);
+  const fromCycle=cycle&&planForCycle(cycle,k);
   const weekday = asDate(k).getDay();
   const start = Object.keys(data.schedule).sort().reverse().find(s=>s<=k && asDate(s).getDay()===weekday);
-  return day(k).plan || data.schedule[start] || week[(weekday+6)%7];
+  return day(k).plan || fromCycle || data.schedule[start] || week[(weekday+6)%7];
 };
 const program = () => day().machines || plans[group(selected)][3];
 const warmup = (ids,plan=group(selected)) => warmFor(plan,ids.map(id=>machines[id][1]));
@@ -250,7 +252,7 @@ function month(){
 }
 function stats(){
   const dates=weekDates();
-  const done=dates.filter(loggedDay),goal=dates.filter(d=>!['rest','run'].includes(group(d))||day(d).machines).length;
+  const done=dates.filter(loggedDay),goal=dates.filter(d=>!['rest','run','stretch'].includes(group(d))||day(d).machines).length;
   const sets=dates.flatMap(k=>day(k).entries).filter(e=>!cardio(e.machine)).length;
   const seconds=dates.reduce((s,k)=>s+totalTime(k),0);
   const next=followUp(data.measurements);
@@ -259,7 +261,7 @@ function stats(){
   return `<section class="panel stats">
     <div class="row"><h2>${dates.includes(data.today)?t('Cette semaine'):t('Semaine du')+' '+label(dates[0],{day:'numeric',month:'short'})}</h2>${btn('progress',icon('bars'),'link',t('Progrès'))}</div>
     <div class="numbers"><div><b>${done.length}<small> / ${goal}</small></b>${t("Séances")}</div><div><b>${sets}</b>${t("Séries")}</div><div><b>${Math.floor(seconds/60)}<small> min</small></b>${t("Durée")}</div></div>
-    <div class="segments">${dates.map(d=>`<i class="${done.includes(d)?'filled':['rest','run'].includes(group(d))?'off':''}"></i>`).join('')}</div>
+    <div class="segments">${dates.map(d=>`<i class="${done.includes(d)?'filled':['rest','run','stretch'].includes(group(d))?'off':''}"></i>`).join('')}</div>
     ${page==='calendar'&&dates.includes(data.today)?`
       ${next&&next<=data.today?btn('measure:'+data.today,icon('calendar',16)+t('Actualiser mes mesures'),'link report-link'):''}
       ${hasReport?btn('body-report:'+lastMonth,icon('progress',16)+t('Bilan')+' · '+label(lastMonth+'-01',{month:'long'}),'link report-link'):''}`:''}
@@ -284,7 +286,9 @@ function dashboard(){
   else if(ids.length && !future)cta=btn('open:'+start,icon('play',16)+(done?t('Continuer la séance'):t('Démarrer la séance')),'primary');
   else if(future && ids.length)cta=btn('custom',icon('edit',17)+t('Préparer la séance'),'primary');
   else if(skippedToday)cta=`<p class="rest-note">${t('Repos prévu aujourd’hui.')}</p>`;
+  else if(plan==='rest'&&!day().machines)cta=`<p class="rest-note">${t('Repos prévu aujourd’hui.')}</p>`;
   else if(plan==='run'&&!day().machines)cta=`<p class="rest-note">${t('Enregistre ta course sur Strava.')}</p>`;
+  else if(plan==='stretch'&&!day().machines)cta=btn('stretch-today',icon('play',16)+t('Démarrer le stretching'),'primary');
   const skip=today&&!day().started&&!loggedDay(selected)&&!day().elapsed?
     skippedToday?btn('restore-today',icon('rotate',16)+t('Reprendre le programme'),'secondary day-skip'):
     group(selected)!=='rest'?btn('skip-today',icon('next',16)+t('Passer aujourd’hui'),'secondary day-skip'):'':'';
@@ -311,7 +315,7 @@ function dashboard(){
     ${month()}
     <section class="program">
       <div class="row"><h2>${t("Au programme")}</h2>${btn('organise',icon('edit',16)+t('Organiser'),'action-key')}</div>
-      <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t(plan==='run'?'Enregistre ta course sur Strava.':'Aucun exercice prévu. Profite de ta journée de repos.')}</p>`}</div>
+      <div class="panel lineup">${all.map(exercise).join('')||`<p class="empty">${t(plan==='run'?'Enregistre ta course sur Strava.':plan==='stretch'?'Stretching prévu aujourd’hui.':'Aucun exercice prévu. Profite de ta journée de repos.')}</p>`}</div>
     </section>
     ${stats()}
   </div>`;
@@ -915,6 +919,7 @@ async function handle(action,a,b){
   }
   if(action in tabs){modal.close();go(action);return}
   if(action==='coach'){coach();return}
+  if(action==='stretch-today'){routinePicker(show,kind=>guided(kind),null,'lower');return}
   if(action==='graph'){focusMachine=a;progressTab='lifts';modal.close();go('progress');return}
   if(action==='progress-tab'){progressTab=a;render();return}
   if(action==='export'){exportLog(data,machines);return}
@@ -1366,33 +1371,35 @@ function coach(){
   const monday=new Date(now);monday.setDate(now.getDate()-(now.getDay()+6)%7);
   const labels=Array.from({length:7},(_,i)=>label(key(new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i)),{weekday:'long'}));
   const recentGoal=Object.keys(data.goals).sort().reverse().find(k=>k<=data.today);
+  const cycle=(data.cycles||[]).filter(c=>c.start<=data.today).at(-1);
   const choices={balanced:'Forme générale',muscle:'Musculation',endurance:'Endurance'};
-  const initial=data.goals[recentGoal]||'muscle';
-  const muscleDays=[0,1,2,3,5];
-  show(t('Ma semaine'),`<p class="muted">${t('Choisis ton objectif et tes jours disponibles.')}</p>
+  const initial=cycle?.goal||data.goals[recentGoal]||'muscle';
+  const trainingDays=cycle?.days||[0,2,4,6];
+  const offDays=cycle?.off||['rest','rest','rest','stretch','rest','run','rest'];
+  show(t('Ma semaine'),`<p class="muted">${t('Coche les jours d’entraînement. Les autres jours, choisis ta récupération.')}</p>
     <select id="goal" aria-label="${t('Objectif')}">${Object.entries(choices).map(([v,n])=>`<option value="${v}" ${v===initial?'selected':''}>${t(n)}</option>`).join('')}</select>
     <div class="coach">${labels.map((n,i)=>{
-      const dt=new Date(monday);dt.setDate(dt.getDate()+i);
-      if(dt<now)dt.setDate(dt.getDate()+7);
-      return `<label class="choice"><input type="checkbox" value="${i}" ${(initial==='muscle'?muscleDays.includes(i):group(key(dt))!=='rest')?'checked':''}><span class="grow cap">${n}</span><small></small></label>`;
+      return `<div class="coach-day"><label class="choice"><input type="checkbox" value="${i}" ${trainingDays.includes(i)?'checked':''}><span class="grow cap">${n}</span><small></small></label>
+        <select class="off-choice" aria-label="${t('Récupération')} · ${n}">${['rest','run','stretch'].map(p=>`<option value="${p}" ${p===offDays[i]?'selected':''}>${t(plans[p][0])}</option>`).join('')}</select></div>`;
     }).join('')}</div>
-    <p class="muted">${t('Dès aujourd’hui. Les dates personnalisées sont conservées.')}</p>
+    <p class="muted">${t('Les séances se décalent sur les jours cochés, même la semaine suivante.')}</p>
     ${btn('week',t('Appliquer la semaine'),'primary')}`);
   const preview=()=>{
-    const checked=[...modal.querySelectorAll('input:checked')].map(e=>Number(e.value));
-    const week=suggestedWeek($('#goal').value,checked);
-    modal.querySelectorAll('.coach small').forEach((el,i)=>el.textContent=t(plans[week[i]][0]));
-    modal.querySelector('[data-go=week]').disabled=!checked.length;
-    return week;
+    const checked=[...modal.querySelectorAll('.coach input:checked')].map(e=>Number(e.value));
+    const off=[...modal.querySelectorAll('.off-choice')].map(e=>e.value);
+    const week=suggestedWeek($('#goal').value,checked,off);
+    modal.querySelectorAll('.coach-day').forEach((row,i)=>{
+      const on=checked.includes(i);
+      row.querySelector('small').textContent=on?t(plans[week[i]][0]):'';
+      row.querySelector('.off-choice').hidden=on;
+    });
+    return {week,days:checked,off};
   };
   preview();
-  modal.querySelectorAll('.coach input').forEach(e=>e.onchange=preview);
-  $('#goal').onchange=()=>{
-    if($('#goal').value==='muscle')modal.querySelectorAll('.coach input').forEach(e=>e.checked=muscleDays.includes(Number(e.value)));
-    preview();
-  };
+  modal.querySelectorAll('.coach input,.off-choice').forEach(e=>e.onchange=preview);
+  $('#goal').onchange=preview;
   modal.querySelector('[data-go=week]').onclick=async()=>{
-    if(await request('week',{week:preview(),goal:$('#goal').value,date:data.today})){
+    if(await request('week',{...preview(),goal:$('#goal').value,date:data.today})){
       modal.close();selected=data.today;go('calendar');notice(t('Programme mis à jour.'));
     }
   };

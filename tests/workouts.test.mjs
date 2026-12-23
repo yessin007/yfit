@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs';
 import {collections,workouts,matchWorkout,stretches,workoutFlow} from '../static/workouts.js';
 import {offlineResult} from '../static/offline.js';
 import {motion} from '../static/motions.js';
-import {suggestedWeek} from '../static/progress.js';
+import {suggestedWeek,planForCycle} from '../static/progress.js';
 
 test('all weekly defaults and library workouts use the photographed equipment',()=>{
   const [machines,plans,gym]=JSON.parse(execFileSync('python3',['-c',
@@ -15,7 +15,7 @@ test('all weekly defaults and library workouts use the photographed equipment',(
     for(const id of ids)assert.ok(gym[id],id);
   }
   for(const [key,[,,,ids]] of Object.entries(plans)){
-    assert.equal(ids.length,['rest','run'].includes(key)?0:5,key);
+    assert.equal(ids.length,['rest','run','stretch'].includes(key)?0:5,key);
     assert.equal(new Set(ids).size,ids.length,key);
   }
   for(const {ids} of workouts)for(const id of ids)assert.ok(gym[id],id);
@@ -28,13 +28,24 @@ test('all weekly defaults and library workouts use the photographed equipment',(
     parallel_dips:'parallelDip',hammer_v_squat:'vSquat',smith_squat:'smithSquat'
   }))assert.equal(motion(...machines[id]),kind,id);
 });
-test('musculation follows the requested Monday to Sunday plan',()=>{
+test('musculation keeps every split when training days change',()=>{
   const week=['push','pull','legs','shoulders','rest','run','rest'];
   const actual=JSON.parse(execFileSync('python3',['-c',
     'from training.catalog import WEEK; import json; print(json.dumps(WEEK))']));
   assert.deepEqual(actual,week);
-  assert.deepEqual(suggestedWeek('muscle',[0,1,2,3,5]),week);
-  assert.deepEqual(suggestedWeek('muscle',[0,2,5]),['push','rest','legs','rest','rest','run','rest']);
+  const off=['rest','rest','rest','stretch','rest','run','rest'];
+  assert.deepEqual(suggestedWeek('muscle',[0,2,4,6],off),
+    ['push','rest','pull','stretch','legs','run','shoulders']);
+  assert.deepEqual(suggestedWeek('muscle',[0,1,3,4],off),
+    ['push','pull','rest','legs','shoulders','run','rest']);
+  assert.deepEqual(suggestedWeek('muscle',[0,2,4],off,0),
+    ['push','rest','pull','stretch','legs','run','rest']);
+  assert.deepEqual(suggestedWeek('muscle',[0,2,4],off,1),
+    ['shoulders','rest','push','stretch','pull','run','rest']);
+  const cycle={start:'2026-12-21',monday:'2026-12-21',goal:'muscle',days:[0,2,4],off};
+  assert.equal(planForCycle(cycle,'2026-12-25'),'legs');
+  assert.equal(planForCycle(cycle,'2026-12-28'),'shoulders');
+  assert.equal(planForCycle(cycle,'2026-12-20'),null);
 });
 
 test('five distinct workouts per split reference actual equipment and target muscles',()=>{

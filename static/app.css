@@ -379,8 +379,10 @@ button:disabled{opacity:.5}
 #measure-form input:not([type=checkbox]){min-width:0;width:100%;display:block;margin-top:6px}
 #measure-form .picker{position:relative;display:flex!important;border:1px dashed var(--dim);padding:16px 10px;overflow-wrap:anywhere;border-radius:14px}
 #measure-form [type=date]{min-height:50px}
-.coach label{padding:5px 0;gap:8px}
+.coach .coach-day{display:flex;align-items:center;gap:9px;min-height:54px;border-bottom:1px solid var(--line)}
+.coach label{padding:5px 0;gap:8px;flex:1;min-width:0;border:0}
 .coach small{max-width:54%;text-align:right}
+.coach .off-choice{width:min(43%,155px);min-height:44px;padding:7px 9px;font-size:13px;background:var(--raised)}
 .machine-tools .link{flex-shrink:0;font-size:13px}
 #sync{width:100%;background:#ffda2421;color:var(--accent);font-size:14px}
 @media(min-width:761px) and (max-width:990px){

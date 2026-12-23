@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from .catalog import MACHINES
 from .gym import GYM_EXERCISES, GYM_PHOTOS
-from .models import Day, Entry, Schedule
+from .models import Day, Entry, Schedule, WeeklyCycle
 
 
 @override_settings(LOCAL=True)
@@ -259,6 +259,16 @@ class TrainingTests(TestCase):
         for schedule in Schedule.objects.all():
             self.assertEqual(schedule.plan, week[schedule.start.weekday()])
         self.assertEqual(Day.objects.get().plan, "legs")
+
+    def test_week_cycle_saves_training_days_and_rest_choices(self):
+        week = ["push", "rest", "pull", "stretch", "legs", "run", "shoulders"]
+        off = ["rest", "rest", "rest", "stretch", "rest", "run", "rest"]
+        self.post("week", week=week, goal="muscle", days=[0, 2, 4, 6], off=off)
+        cycle = WeeklyCycle.objects.get()
+        self.assertEqual((cycle.days, cycle.off, cycle.goal), ([0, 2, 4, 6], off, "muscle"))
+        self.assertEqual(self.client.get("/api/").json()["cycles"][0]["days"], [0, 2, 4, 6])
+        self.post("week", 400, week=week, goal="muscle", days=[0, 0], off=off)
+        self.assertEqual(WeeklyCycle.objects.count(), 1)
 
     def test_offline_actions_can_be_replayed(self):
         from uuid import uuid4
